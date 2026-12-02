@@ -40,6 +40,10 @@ python3 tools/run_tests.py
 
 GitHub Actions runs the complete test suite on every push and pull request with GCC, Clang, and Clang with AddressSanitizer and UndefinedBehaviorSanitizer.
 
+## Render the crown
+
+From `src/`, run `python tools/render_crown.py --open`. This builds the host CLI, compiles the original `design/crown.svg`, renders it with KEHMRA at **1280×720**, and writes `src/build/crown.png` and `src/build/crown.ppm`. On Windows, `--open` displays the PNG in your image viewer. No Python image libraries are needed.
+
 ## Documentation and design
 
 - [Usage and runtime integration](src/README.md)

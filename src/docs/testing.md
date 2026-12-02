@@ -16,6 +16,8 @@ The workflow runs the complete standalone suite with GCC, Clang, and Clang with 
 
 A Windows job additionally builds the default PlatformIO target, executes the Unity C tests with `pio test -e windows_x86`, and runs the standalone C suite plus SVG integration checks using the GCC executable from PlatformIO's downloaded MinGW package.
 
+The loader checks also compare nested translate/matrix transforms with independently specified coordinates, reject skew/non-uniform transforms and CSS transforms, verify that `assets/crown.bin` matches `design/crown.svg`, and render the crown at 1280×720. The Windows job additionally executes `tools/render_crown.py` end to end and uploads its PNG as the `crown-1280x720` artifact.
+
 These checks run after pushing to GitHub; local commits alone do not start GitHub Actions.
 
 ## Inputs and references

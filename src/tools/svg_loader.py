@@ -12,6 +12,38 @@ NUM = r'[+-]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][+-]?\d+)?'
 TOK = re.compile(NUM + r'|[A-Za-z]')
 BLACK=0xff000000
 WHITE=0xffffffff
+IDENTITY=(1.,0.,0.,1.,0.,0.)
+
+def compose(left,right):
+    a,b,c,d,e,f=left;A,B,C,D,E,F=right
+    return (a*A+c*B,b*A+d*B,a*C+c*D,b*C+d*D,a*E+c*F+e,b*E+d*F+f)
+
+def transform(s):
+    """SVG translate and similarity matrices, composed in SVG list order."""
+    result=IDENTITY;end=0
+    for match in re.finditer(r'([A-Za-z]+)\s*\(([^()]*)\)',s):
+        if s[end:match.start()].strip(' ,\t\r\n'):raise ValueError('invalid transform list')
+        name=match[1];p=numbers(match[2]);end=match.end()
+        if name=='translate' and len(p) in (1,2):m=(1,0,0,1,p[0],p[1] if len(p)==2 else 0)
+        elif name=='matrix' and len(p)==6:m=tuple(p)
+        else:raise ValueError('only translate and similarity matrix transforms supported')
+        a,b,c,d,_,_=m;scale=a*a+b*b
+        if not all(math.isfinite(v) for v in m) or scale<=0 or not math.isclose(scale,c*c+d*d,rel_tol=1e-9) or not math.isclose(a*c+b*d,0.,abs_tol=1e-9*scale):
+            raise ValueError('non-uniform or skew matrix unsupported')
+        result=compose(result,m)
+    if s[end:].strip(' ,\t\r\n'):raise ValueError('invalid transform list')
+    return result
+
+def point(m,x,y):
+    a,b,c,d,e,f=m
+    return a*x+c*y+e,b*x+d*y+f
+
+class TransformedPath:
+    def __init__(self,stream,matrix):self.stream,self.matrix=stream,matrix
+    def op(self,*args):self.stream.op(*args)
+    def f(self,op,*args):
+        self.stream.f(op,*(v for i in range(0,len(args),2) for v in point(self.matrix,args[i],args[i+1])))
+
 class Stream:
     def __init__(self): self.data=bytearray()
     def op(self, op, fmt='', *args):
@@ -107,9 +139,11 @@ def compile_svg(source, background=WHITE):
     if len(vb)!=4 or min(vb[2:])<=0:raise ValueError('invalid viewBox')
     st=Stream();st.color(0,background);st.f(0x34,*vb)
     props={'fill':'black','stroke':'none','stroke-width':'1','fill-rule':'nonzero','fill-opacity':'1','stroke-opacity':'1','stroke-linecap':'butt','stroke-linejoin':'miter'}
-    def walk(el, inherited,root_node=False):
+    def walk(el, inherited,root_node=False,matrix=IDENTITY):
         tag=el.tag.split('}')[-1];a=el.attrib
+        if el.tag.startswith('{') and not el.tag.startswith('{http://www.w3.org/2000/svg}'):return
         if tag in ('title','desc','metadata'):return
+        if tag=='defs' and not len(el):return
         if tag not in ('svg','g','line','rect','circle','ellipse','polyline','polygon','path'):raise ValueError('unsupported element '+tag)
         if tag=='svg' and not root_node:raise ValueError('nested svg unsupported')
         style=dict(inherited)
@@ -117,15 +151,23 @@ def compile_svg(source, background=WHITE):
         for entry in a.get('style','').split(';'):
             if entry.strip():
                 k,v=entry.split(':',1);declarations[k.strip()]=v.strip()
-        if any(k in declarations for k in ('transform','clip-path','mask','filter','stroke-dasharray','stroke-dashoffset','class','vector-effect','marker-start','marker-mid','marker-end','paint-order','mix-blend-mode','shape-rendering')):raise ValueError('unsupported SVG styling on '+tag)
+                if k.strip()=='transform':raise ValueError('CSS transforms unsupported')
+        matrix=compose(matrix,transform(a.get('transform','')))
+        if 'transform' in declarations and 'transform' not in a:raise ValueError('CSS transforms unsupported')
+        # These stroke-only settings have no visual effect when stroke is none.
+        if declarations.get('stroke',inherited['stroke'])=='none':
+            for key in ('stroke-dasharray','stroke-dashoffset','paint-order'):declarations.pop(key,None)
+        if any(k in declarations for k in ('clip-path','mask','filter','stroke-dasharray','stroke-dashoffset','class','vector-effect','marker-start','marker-mid','marker-end','paint-order','mix-blend-mode','shape-rendering')):raise ValueError('unsupported SVG styling on '+tag)
         if declarations.get('opacity','1')!='1':raise ValueError('group/element opacity unsupported; use fill-opacity/stroke-opacity')
         if declarations.get('display')=='none' or declarations.get('visibility')=='hidden':return
         if root_node and a.get('preserveAspectRatio','xMidYMid meet') not in ('xMidYMid meet','xMidYMid'):raise ValueError('only xMidYMid meet supported')
         for k in props:
             if k in declarations:style[k]=declarations[k]
         if tag in ('svg','g'):
-            for child in el:walk(child,style)
+            for child in el:walk(child,style,matrix=matrix)
             return
+        transformed=matrix!=IDENTITY
+        if transformed and tag not in ('path','circle'):raise ValueError('transforms supported only on paths and circles')
         fill,stroke=paint(style['fill']),paint(style['stroke'])
         st.flag(0x17,fill is not None);st.flag(0x18,stroke is not None)
         if style['fill-rule'] not in ('evenodd','nonzero'):raise ValueError('unsupported fill rule')
@@ -133,20 +175,20 @@ def compile_svg(source, background=WHITE):
         if fill is not None:st.color(0x10,opacity(fill,style['fill-opacity']))
         if stroke is not None:
             if (tag not in ('rect','circle','ellipse','polygon') and style['stroke-linecap']!='round') or (tag not in ('line','circle','ellipse') and style['stroke-linejoin']!='round'):raise ValueError('only round stroke caps/joins supported; specify them explicitly')
-            st.color(0x11,opacity(stroke,style['stroke-opacity']));st.f(0x12,length(style['stroke-width']))
+            st.color(0x11,opacity(stroke,style['stroke-opacity']));st.f(0x12,length(style['stroke-width'])*math.hypot(matrix[0],matrix[1]))
         def f(k,default='0'):return length(a.get(k,default))
         if tag=='line':st.f(2,f('x1'),f('y1'),f('x2'),f('y2'))
         elif tag=='rect':
             x,y,w,h=f('x'),f('y'),f('width'),f('height')
             if 'rx' in a or 'ry' in a:raise ValueError('rounded rect unsupported; use path')
             st.f(3,x,y,w,h)
-        elif tag=='circle':st.f(4,f('cx'),f('cy'),f('r'))
+        elif tag=='circle':st.f(4,*point(matrix,f('cx'),f('cy')),f('r')*math.hypot(matrix[0],matrix[1]))
         elif tag=='ellipse':st.f(5,f('cx'),f('cy'),f('rx'),f('ry'))
         elif tag in ('polyline','polygon'):
             p=numbers(a.get('points',''))
             if len(p)%2:raise ValueError('odd points list')
             st.points(6 if tag=='polyline' else 7,list(zip(p[::2],p[1::2])))
-        elif tag=='path':path(st,a.get('d',''))
+        elif tag=='path':path(TransformedPath(st,matrix) if transformed else st,a.get('d',''))
     walk(root,props,True);st.op(0xff);return bytes(st.data)
 
 def main():

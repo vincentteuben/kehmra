@@ -37,7 +37,18 @@ def loader_checks(renderer):
         code=d/'arc.bin';out=d/'arc.ppm';code.write_bytes(svg_loader.compile_svg(arcsvg));run([renderer,code,out,64,64]);rgb=out.read_bytes().split(b'\n',3)[3]
         def px(x,y):return rgb[3*(64*y+x):3*(64*y+x)+3]
         assert px(32,32)==b'\xff\0\0' and px(7,32)==b'\xff\xff\xff' and px(32,8)==b'\xff\0\0' and px(32,56)==b'\xff\xff\xff'
-        for fragment in ('<text>unsupported</text>','<rect width="10" height="10" transform="rotate(5)"/>','<path d="M 1"/>','<path d="L 1 2"/>','<circle r="10" stroke="black" stroke-linecap="square" transform="translate(1)"/>'):
+        # Nested transforms must match independently specified final coordinates.
+        transformed=d/'transformed.svg';plain=d/'plain.svg'
+        transformed.write_text('<svg viewBox="0 0 64 64"><defs/><g transform="translate(8 4)"><g transform="matrix(0 2 -2 0 32 0)"><path d="M0 0 L8 0 L0 8 Z"/><circle cx="8" cy="8" r="2"/></g></g></svg>')
+        plain.write_text('<svg viewBox="0 0 64 64"><path d="M40 4 L40 20 L24 4 Z"/><circle cx="24" cy="20" r="4"/></svg>')
+        assert svg_loader.compile_svg(transformed)==svg_loader.compile_svg(plain),'nested SVG transform composition'
+        crown=svg_loader.compile_svg(ROOT.parent/'design/crown.svg')
+        assert crown==(ROOT/'assets/crown.bin').read_bytes(),'committed crown bytecode is stale'
+        code=d/'crown.bin';out=d/'crown.ppm';code.write_bytes(crown)
+        run([renderer,code,out,1280,720])
+        image=out.read_bytes();assert image.startswith(b'P6\n1280 720\n255\n') and len(image)==len(b'P6\n1280 720\n255\n')+1280*720*3
+        assert len(set(image.split(b'\n',3)[3]))>2,'crown must include colored jewels'
+        for fragment in ('<text>unsupported</text>','<rect width="10" height="10" transform="rotate(5)"/>','<path d="M 1"/>','<path d="L 1 2"/>','<path d="M0 0 L10 10" stroke="black" stroke-linecap="square" transform="translate(1)"/>','<circle r="2" transform="matrix(2 0 0 3 0 0)"/>','<path d="M0 0L1 1" style="transform:translate(1)"/>'):
             p=d/'invalid.svg';p.write_text('<svg width="64" height="64">'+fragment+'</svg>')
             try:svg_loader.compile_svg(p)
             except (ValueError,KeyError):pass

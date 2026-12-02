@@ -33,6 +33,14 @@ jobs:
           $env:PATH = "$(Split-Path $gcc);$env:PATH"
           & $gcc --version
           python tools/run_tests.py --cc $gcc
+      - name: Render crown demo at 1280x720
+        run: python tools/render_crown.py
+      - name: Upload crown preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: crown-1280x720
+          path: src/build/crown.png
+          retention-days: 7
       - name: Upload visual regression failures
         if: failure()
         uses: actions/upload-artifact@v4

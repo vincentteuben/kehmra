@@ -41,6 +41,25 @@ python tools/run_tests.py --cc clang
 
 On systems where Python is named `python3`, substitute `python3`. The runner builds both the CLI and the exact same C test file used by PlatformIO (with a tiny standalone assertion adapter instead of Unity), runs the C suite, and checks the SVG compiler end to end. Add `--sanitize` on a compiler with ASan/UBSan support, or `--skip-loader` to run only the C tests.
 
+## Render the crown at 1280×720
+
+From this `src` project folder:
+
+```sh
+python tools/render_crown.py --open
+```
+
+The helper builds the CLI with PlatformIO (`windows_x86` on Windows, `native` elsewhere), compiles `../design/crown.svg`, and renders through the actual KEHMRA VM. It writes `build/crown.bin`, `build/crown.ppm`, and `build/crown.png`. `--open` opens the PNG on Windows; omit it when running unattended. PNG export uses Python's standard library.
+
+To run the already compiled crown bytecode directly after `pio run -e windows_x86`:
+
+```powershell
+New-Item -ItemType Directory -Force build | Out-Null
+.\.pio\build\windows_x86\program.exe assets\crown.bin build\crown.ppm 1280 720
+```
+
+The committed `assets/crown.bin` corresponds to the original SVG; the loader tests check that it stays in sync. The crown's translation and uniform rotation/scale matrices are flattened into coordinates by the offline compiler. Paths and circles support `translate(...)` and similarity `matrix(...)` transforms; non-uniform scale, skew, other transform functions, and transforms on other shapes remain unsupported.
+
 ## Render the original logo
 
 The binary is already included; to compile the original SVG yourself:
