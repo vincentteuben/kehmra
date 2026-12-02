@@ -11,6 +11,8 @@ constexpr int width = 1280;
 constexpr int height = 720;
 constexpr int canvas_width = width;
 constexpr int canvas_height = 512;
+constexpr int canvas_top = 100;
+constexpr int footer_top = canvas_top + canvas_height;
 constexpr bool portrait = false;
 constexpr const char* title = "KEHMRA | Render Flight";
 using scene_output::Output;
@@ -27,7 +29,7 @@ size_t atlas_panel_count();
 PanelBounds atlas_panel_bounds(size_t index);
 bool bake_atlas_panel(size_t index, const video_t& video);
 using AtlasView = bool (*)(float left, float top, float units_per_pixel, int x, int y);
-void set_atlas_view(AtlasView draw);
+void set_atlas_view(AtlasView draw, Surface& footer);
 #endif
 
 bool start(const Output& output);

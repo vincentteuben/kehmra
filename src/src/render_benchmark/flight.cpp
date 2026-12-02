@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
@@ -26,10 +25,9 @@ constexpr Camera stops[] = {
     {2010, 996, 410}, {1195, 959, 529}, {520, 1008, 460}
 };
 constexpr size_t stop_count = sizeof(stops) / sizeof(stops[0]);
-constexpr uint64_t leg_us = 6800000;
-constexpr float turn = 6.283185307f;
-constexpr int view_y = 100;
+constexpr uint64_t leg_us = 3200000;
 constexpr int stats_y = 631;
+constexpr uint32_t hud_background = 0x121c32;
 constexpr uint32_t ink = 0xffe6eeff;
 constexpr uint32_t muted = 0xff99aacb;
 constexpr uint32_t accent = 0xff86e7d2;
@@ -49,8 +47,11 @@ double copy_time;
 uint64_t sample_start;
 bool failed, report_pending;
 char last_report[160];
+Surface* text_surface;
 #ifdef KEHMRA_TAB5_ATLAS
 AtlasView atlas_view;
+Surface* stats_surface;
+bool stats_background_ready;
 #endif
 
 Camera camera_at(uint64_t time_us)
@@ -58,15 +59,21 @@ Camera camera_at(uint64_t time_us)
     const uint64_t loop_time = time_us % (leg_us * stop_count);
     const size_t leg = loop_time / leg_us;
     const float t = float(loop_time % leg_us) / leg_us;
-    const float progress = t * t * t * (10 + t * (-15 + t * 6));
-    const float phase = turn * float(loop_time) / (leg_us * stop_count);
-    const float sweep = std::sin(turn * 0.5f * t);
+    // Ninth-order easing puts most of the travel in the middle and brings
+    // the camera smoothly to rest at both ends. Mirror the first half for
+    // numerical stability as the camera approaches the next stop.
+    const float u = std::min(t, 1.f - t);
+    const float u2 = u * u;
+    const float half = u2 * u2 * u * (126 + u * (-420 + u * (540 + u * (-315 + u * 70))));
+    const float progress = t <= .5f ? half : 1.f - half;
+    const float sweep = 4.f * progress * (1.f - progress);
     const Camera a = stops[leg], b = stops[(leg + 1) % stop_count];
+    const float dx = b.x - a.x, dy = b.y - a.y;
+    const float banking = .065f * sweep;
     return {
-        a.x + (b.x - a.x) * progress + 30 * std::sin(phase * 5),
-        a.y + (b.y - a.y) * progress + 23 * std::sin(phase * 4 + 0.6f),
-        a.span + (b.span - a.span) * progress + 106 * sweep * sweep
-            + 22 * std::sin(phase * 3)
+        a.x + dx * progress - dy * banking,
+        a.y + dy * progress + dx * banking,
+        a.span + (b.span - a.span) * progress + 130.f * sweep
     };
 }
 
@@ -96,14 +103,15 @@ void rectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint32_t color)
 
 void hud_span(uint16_t x, uint16_t y, uint16_t count, uint32_t color)
 {
-    output->display.drawFastHLine(x, y, count, color & 0x00ffffffu);
+    text_surface->drawFastHLine(x, y, count, color & 0x00ffffffu);
 }
 
 const video_t viewport{canvas_width, canvas_height, clear, nullptr, span, rectangle};
 const video_t hud{width, height, nullptr, nullptr, hud_span, nullptr};
 
-void text(int x, int baseline, int size, uint32_t color, const char* value)
+void text(Surface& surface, int x, int baseline, int size, uint32_t color, const char* value)
 {
+    text_surface = &surface;
     kehmra_draw_string(&hud, x, baseline, size, color, value);
 }
 
@@ -146,9 +154,23 @@ unsigned submit(Camera camera, bool write_program = true)
 void draw_stats(double fps, double vm, double copy, unsigned panels, float zoom)
 {
     if (sync_display) sync_display();
+#ifdef KEHMRA_TAB5_ATLAS
+    auto& screen = stats_surface ? *stats_surface : output->display;
+    const bool redraw_all = !stats_surface || !stats_background_ready;
+    stats_background_ready = stats_surface != nullptr;
+#else
     auto& screen = output->display;
+    const bool redraw_all = true;
+#endif
     screen.startWrite();
-    screen.fillRect(0, view_y + canvas_height, width, height - view_y - canvas_height, 0x121c32);
+    if (redraw_all) {
+        screen.fillRect(0, footer_top, width, height - footer_top, hud_background);
+        screen.drawFastHLine(0, footer_top, width, 0x394765);
+    } else {
+        // The labels and dividers stay in the offscreen buffer.
+        screen.fillRect(26, stats_y + 23, 860, 48, hud_background);
+        screen.fillRect(928, stats_y + 6, width - 928, 38, hud_background);
+    }
     struct Metric { const char* label; double value; const char* format; uint32_t color; };
     const Metric metrics[] = {
         {"FRAMES / SEC", fps, "%.1f", 0xff86e7d2},
@@ -163,17 +185,18 @@ void draw_stats(double fps, double vm, double copy, unsigned panels, float zoom)
     char value[48];
     for (int i = 0; i < 3; ++i) {
         const int x = 26 + i * 292;
-        text(x, stats_y + 17, 26, muted, metrics[i].label);
+        if (redraw_all) text(screen, x, stats_y + 17, 26, muted, metrics[i].label);
         std::snprintf(value, sizeof(value), metrics[i].format, metrics[i].value);
-        text(x, stats_y + 61, 48, metrics[i].color, value);
+        text(screen, x, stats_y + 61, 48, metrics[i].color, value);
     }
-    screen.drawFastVLine(901, stats_y + 2, 68, 0x394765);
+    if (redraw_all) screen.drawFastVLine(901, stats_y + 2, 68, 0x394765);
     std::snprintf(value, sizeof(value), "Zoom %.2fx  /  %u panels", zoom, panels);
-    text(928, stats_y + 34, 33, ink, value);
+    text(screen, 928, stats_y + 34, 33, ink, value);
 #ifdef KEHMRA_TAB5_ATLAS
-    text(928, stats_y + 63, 24, muted, atlas_view ? "1280 x 512  /  vector atlas" : "1280 x 512  /  live vector");
+    if (redraw_all) text(screen, 928, stats_y + 63, 24, muted,
+                         atlas_view ? "1280 x 512  /  vector atlas" : "1280 x 512  /  live vector");
 #else
-    text(928, stats_y + 63, 24, muted, "1280 x 512  /  no frame cache");
+    text(screen, 928, stats_y + 63, 24, muted, "1280 x 512  /  no frame cache");
 #endif
     screen.endWrite();
 }
@@ -218,9 +241,12 @@ bool bake_atlas_panel(size_t index, const video_t& video)
     return kehmra_execute(&video, program.data(), program.size()).code == K_OK;
 }
 
-void set_atlas_view(AtlasView draw)
+void set_atlas_view(AtlasView draw, Surface& footer)
 {
     atlas_view = draw;
+    stats_surface = &footer;
+    stats_background_ready = false;
+    draw_stats(0, 0, 0, 0, 1);
 }
 #endif
 
@@ -237,11 +263,11 @@ bool start(const Output& target)
     auto& screen = output->display;
     screen.startWrite();
     screen.fillRect(0, 0, width, height, 0x0d1528);
-    screen.fillRect(0, 0, width, view_y - 1, 0x121c32);
-    screen.drawFastHLine(0, view_y - 1, width, 0x394765);
-    text(24, 72, 81, ink, "Render Flight");
-    text(812, 47, 31, accent, "KEHMRA / LIVE BENCHMARK");
-    text(812, 76, 26, muted, "Vector text and logos");
+    screen.fillRect(0, 0, width, canvas_top - 1, hud_background);
+    screen.drawFastHLine(0, canvas_top - 1, width, 0x394765);
+    text(screen, 24, 72, 81, ink, "Render Flight");
+    text(screen, 812, 47, 31, accent, "KEHMRA / LIVE BENCHMARK");
+    text(screen, 812, 76, 26, muted, "Vector text and logos");
     screen.endWrite();
     draw_stats(0, 0, 0, 0, 1);
     return true;
@@ -266,9 +292,10 @@ void render(uint64_t time_us, const touch_t& touch)
     if (atlas_view) {
         const float span = std::max(320.0f, camera.span);
         const float units = span / canvas_height;
-        cached = atlas_view(camera.x - units * canvas_width / 2, camera.y - span / 2, units, 0, view_y);
+        cached = atlas_view(camera.x - units * canvas_width / 2, camera.y - span / 2, units, 0, canvas_top);
         if (!cached) {
             atlas_view = nullptr;
+            stats_surface = nullptr;
             submit(camera);
         }
     }
@@ -285,7 +312,7 @@ void render(uint64_t time_us, const touch_t& touch)
         if (flush_raster) flush_raster();
     }
     const auto t1 = Clock::now();
-    if (!cached) output->present_canvas(0, view_y);
+    if (!cached) output->present_canvas(0, canvas_top);
     const auto t2 = Clock::now();
 
     const double vm = ms(t1 - t0);
@@ -344,7 +371,7 @@ bool run_profile(void (*write)(const char*))
             if (flush_raster) flush_raster();
             if (output->present_canvas) {
                 KP_BEGIN(present);
-                output->present_canvas(0, view_y);
+                output->present_canvas(0, canvas_top);
                 KP_END(present);
             }
         }
@@ -363,6 +390,10 @@ void stop()
 {
     program.clear();
     output = nullptr;
+#ifdef KEHMRA_TAB5_ATLAS
+    atlas_view = nullptr;
+    stats_surface = nullptr;
+#endif
 }
 
 } // namespace render_benchmark

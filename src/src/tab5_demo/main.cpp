@@ -92,7 +92,7 @@ void setup_atlas()
     }
     scene::set_atlas_view([](float left, float top, float units, int x, int y) {
         return atlas.draw(left, top, units, x, y);
-    });
+    }, atlas.footer());
 }
 #endif
 constexpr int tile_side = 16;

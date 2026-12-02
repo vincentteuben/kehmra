@@ -58,8 +58,14 @@ bool FlightAtlas::start(esp_lcd_panel_handle_t display, const uint16_t* framebuf
     if (!display || !framebuffer) return false;
     const auto start_us = esp_timer_get_time();
     blocks_ = static_cast<uint16_t*>(heap_caps_aligned_alloc(
-        cache_line, 2 * rows_per_block * canvas_height * sizeof(uint16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
+        cache_line, 2 * block_capacity * sizeof(uint16_t), MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA));
     if (!blocks_) return false;
+    footer_.pixels = static_cast<uint16_t*>(heap_caps_malloc(
+        width * footer_width * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    if (!footer_.pixels) {
+        release();
+        return false;
+    }
 
     panels_.resize(atlas_panel_count());
     size_t run_bytes = 0;
@@ -167,11 +173,25 @@ void FlightAtlas::release()
     if (vsync_) vSemaphoreDelete(vsync_);
     for (auto& panel : panels_) free(panel.runs);
     panels_.clear();
+    free(footer_.pixels);
+    footer_.pixels = nullptr;
+    footer_.ready = false;
     free(blocks_);
     blocks_ = nullptr;
     copied_ = nullptr;
     vsync_ = nullptr;
     display_ = nullptr;
+}
+
+void FlightAtlas::Footer::fillRect(int x, int y, int w, int h, uint32_t color)
+{
+    const int left = height - std::min(height, y + h);
+    const int right = height - std::max(footer_top, y);
+    if (left >= right) return;
+    const uint16_t pixel = rgb565(color);
+    for (int row = std::max(0, x); row < std::min(width, x + w); ++row) {
+        std::fill_n(pixels + row * footer_width + left, right - left, pixel);
+    }
 }
 
 void FlightAtlas::wait_for_copy()
@@ -231,27 +251,39 @@ bool FlightAtlas::draw(float left, float top, float units, int x, int y)
     }
 
     const int native_x = height - y - canvas_height;
+    // Merge a finished footer into the next VSync-aligned set of strips.
+    // This leaves the previous footer visible while all labels are drawn.
+    const bool include_footer = footer_.ready && native_x == footer_width && x == 0;
+    const int panel_left = include_footer ? 0 : native_x;
+    const int row_width = native_x + canvas_height - panel_left;
     wait_us_ = 0;
     static_assert(canvas_width % rows_per_block == 0, "Whole blocks cover the viewport");
     for (int first = 0; first < canvas_width; first += rows_per_block) {
-        uint16_t* const block = blocks_ + ((first / rows_per_block) & 1) * rows_per_block * canvas_height;
+        uint16_t* const block = blocks_ + ((first / rows_per_block) & 1) * block_capacity;
         for (int j = 0; j < rows_per_block; ++j) {
+            uint16_t* row = block + j * row_width;
+            if (include_footer) {
+                std::memcpy(row, footer_.pixels + (first + j) * footer_width, footer_width * sizeof(uint16_t));
+                row += footer_width;
+            }
             const float sample = density * (left + (first + j + .5f) * units);
             const int column = int(sample);
-            draw_row(block + j * canvas_height, column - (sample < column));
+            draw_row(row, column - (sample < column));
         }
         if (!first) wait_for_vsync();
         wait_for_copy();
-        const auto status = esp_lcd_panel_draw_bitmap(display_, native_x, x + first,
-                                                       native_x + canvas_height, x + first + rows_per_block, block);
+        const auto status = esp_lcd_panel_draw_bitmap(display_, panel_left, x + first,
+                                                       panel_left + row_width, x + first + rows_per_block, block);
         if (status != ESP_OK) {
             Serial.printf("Flight atlas fallback: %s\n", esp_err_to_name(status));
             release();
             return false;
         }
         pending_ = true;
-        if (!verified_ && std::any_of(block, block + rows_per_block * canvas_height,
-                                      [](uint16_t pixel) { return pixel != background; })) {
+        const bool verify_footer = include_footer && !footer_verified_;
+        const bool verify_viewport = !include_footer && !verified_ &&
+            std::any_of(block, block + rows_per_block * row_width, [](uint16_t pixel) { return pixel != background; });
+        if (verify_footer || verify_viewport) {
             wait_for_copy();
             const size_t begin = size_t(x + first) * height * sizeof(uint16_t);
             const size_t end = begin + rows_per_block * height * sizeof(uint16_t);
@@ -265,18 +297,24 @@ bool FlightAtlas::draw(float left, float top, float units, int x, int y)
                 return false;
             }
             for (int row = 0; row < rows_per_block; ++row) {
-                if (std::memcmp(framebuffer_ + (x + first + row) * height + native_x,
-                                block + row * canvas_height, canvas_height * sizeof(uint16_t)) != 0) {
+                if (std::memcmp(framebuffer_ + (x + first + row) * height + panel_left,
+                                block + row * row_width, row_width * sizeof(uint16_t)) != 0) {
                     Serial.println("Flight atlas fallback: DMA pixel check failed");
                     release();
                     return false;
                 }
             }
-            verified_ = true;
-            Serial.println("Flight atlas DMA verified");
+            if (verify_footer) {
+                footer_verified_ = true;
+                Serial.println("Flight footer DMA verified");
+            } else {
+                verified_ = true;
+                Serial.println("Flight atlas DMA verified");
+            }
         }
     }
     wait_for_copy();
+    if (include_footer) footer_.ready = false;
     record_copy_time(wait_us_ / 1000.0);
     return true;
 }

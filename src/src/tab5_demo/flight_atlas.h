@@ -14,10 +14,21 @@ class FlightAtlas {
 public:
     bool start(esp_lcd_panel_handle_t display, const uint16_t* framebuffer);
     bool draw(float left, float top, float units, int x, int y);
+    Surface& footer() { return footer_; }
 
 private:
     static constexpr int density = 2;
     static constexpr int rows_per_block = 32;
+    static constexpr int footer_width = height - footer_top; // Native orientation.
+    static constexpr int block_capacity = rows_per_block * (canvas_height + footer_width);
+
+    struct Footer : Surface {
+        void fillRect(int x, int y, int w, int h, uint32_t color) override;
+        void endWrite() override { ready = true; }
+        uint16_t* pixels = nullptr;
+        bool ready = false;
+    };
+
     struct Run { uint16_t end, rgb; };
     struct Panel {
         PanelBounds bounds;
@@ -34,6 +45,7 @@ private:
     static bool vsync(esp_lcd_panel_handle_t, esp_lcd_dpi_panel_event_data_t*, void*);
 
     std::vector<Panel> panels_;
+    Footer footer_;
     esp_lcd_panel_handle_t display_ = nullptr;
     const uint16_t* framebuffer_ = nullptr;
     SemaphoreHandle_t copied_ = nullptr;
@@ -42,6 +54,7 @@ private:
     uint32_t wait_us_ = 0;
     bool pending_ = false;
     bool verified_ = false;
+    bool footer_verified_ = false;
     bool synced_ = false;
     bool vsync_available_ = true;
 };

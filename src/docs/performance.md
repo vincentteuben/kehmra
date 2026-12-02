@@ -139,8 +139,10 @@ the atlas took about 2.2 seconds to build and used 371 KiB for the runs and
 column indexes. [Espressif MIPI DSI documentation](https://docs.espressif.com/projects/esp-idf/en/release-v5.5/esp32p4/api-reference/peripherals/lcd/dsi_lcd.html)
 
 The synchronized demo reached **62.1–63.1 FPS** with a median of **63.1 FPS**
-across 42 one-second samples after startup. This covers the full 40.8-second
-camera route. The previous live-vector demo had a median of 11.9 FPS.
+across 42 one-second samples after startup on the original 40.8-second
+route. The current demo runs the same six stops in 19.2 seconds and
+concentrates the movement in the middle of each transition. The previous
+live-vector demo had a median of 11.9 FPS.
 
 The atlas accelerates this static scene. The `tab5_profile` target still
 executes and rasterizes bytecode on each frame to measure the VM.
