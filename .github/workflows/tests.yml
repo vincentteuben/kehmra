@@ -30,6 +30,8 @@ jobs:
       - name: Run standalone suite and SVG loader checks with bundled GCC
         run: |
           $gcc = Join-Path $env:USERPROFILE '.platformio/packages/toolchain-gccmingw32/bin/gcc.exe'
+          $env:PATH = "$(Split-Path $gcc);$env:PATH"
+          & $gcc --version
           python tools/run_tests.py --cc $gcc
       - name: Upload visual regression failures
         if: failure()
