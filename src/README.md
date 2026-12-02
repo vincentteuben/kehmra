@@ -60,6 +60,25 @@ New-Item -ItemType Directory -Force build | Out-Null
 
 The committed `assets/crown.bin` corresponds to the original SVG; the loader tests check that it stays in sync. The crown's translation and uniform rotation/scale matrices are flattened into coordinates by the offline compiler. Paths and circles support `translate(...)` and similarity `matrix(...)` transforms; non-uniform scale, skew, other transform functions, and transforms on other shapes remain unsupported.
 
+## M5Stack Tab5 firmware
+
+The `tab5` environment embeds `assets/crown.bin` in the firmware and renders it
+with KEHMRA on the full 1280×720 landscape display. Smooth traveling waves
+deform the crown's path points, Bézier control points, and circle centers.
+The crown stays centered on white. USB serial at 115200 baud reports FPS
+and average draw and display times about once a second. If the USB host
+stops reading, a full transmit buffer drops reports while animation continues.
+
+Use pioarduino Core 6.2.0 for the pinned ESP32-P4 platform.
+
+```sh
+pio run -e tab5
+pio run -e tab5 -t upload
+```
+
+The build produces `.pio/build/tab5/firmware.bin`. Connect the Tab5 over USB
+for upload.
+
 ## Render the original logo
 
 The binary is already included; to compile the original SVG yourself:

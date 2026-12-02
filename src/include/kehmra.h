@@ -47,7 +47,7 @@ typedef char k_float_must_be_four_bytes[(sizeof(float)==4)?1:-1];
 typedef struct { double x,y; } k_pt;
 typedef struct { size_t start,n; int closed; } k_sub;
 typedef struct { k_pt *p; k_sub *s; size_t n,cap,ns,scap; } k_path;
-typedef struct { k_pt a,b; } k_edge;
+typedef struct { k_pt a,b; int first_row,end_row; } k_edge;
 typedef struct { double x; int d; } k_hit;
 typedef struct { k_edge *e; size_t n,cap; } k_edges;
 typedef struct {
@@ -98,7 +98,7 @@ static void k_cubic(k_vm *m,k_path *p,k_pt a,k_pt b,k_pt c,k_pt d,unsigned depth
  if(depth>=24){k_fail(m,K_ERR_LIMIT);return;}ab=k_mid(a,b);bc=k_mid(b,c);cd=k_mid(c,d);abc=k_mid(ab,bc);bcd=k_mid(bc,cd);mid=k_mid(abc,bcd);
  k_cubic(m,p,a,ab,abc,mid,depth+1);k_cubic(m,p,mid,bcd,cd,d,depth+1);
 }
-static void k_edge_add(k_vm *m,k_edges *e,k_pt a,k_pt b){if(m->err||a.y==b.y)return;if(k_grow(m,(void**)&e->e,&e->cap,e->n+1,sizeof *e->e))e->e[e->n++]=(k_edge){a,b};}
+static void k_edge_add(k_vm *m,k_edges *e,k_pt a,k_pt b){if(m->err||a.y==b.y)return;if(k_grow(m,(void**)&e->e,&e->cap,e->n+1,sizeof *e->e))e->e[e->n++]=(k_edge){a,b,0,0};}
 static void k_poly_edges(k_vm *m,k_edges *e,const k_pt *p,size_t n){size_t i;if(n<3)return;for(i=0;i<n;i++)k_edge_add(m,e,p[i],p[(i+1)%n]);}
 static int k_hit_cmp(const void *a,const void *b){double x=((const k_hit*)a)->x,y=((const k_hit*)b)->x;return (x>y)-(x<y);}
 static int k_bound(double v,int max){if(v<=0)return 0;if(v>=max)return max;return (int)ceil(v);}
@@ -109,14 +109,26 @@ static void k_span(k_vm *m,int y,double a,double b,uint32_t color){
  else for(x=x0;x<x1;x++)m->v->set_pixel((uint16_t)x,(uint16_t)y,color);
 }
 static void k_scan(k_vm *m,k_edges *e,int rule,uint32_t color){
- size_t i,n;int y,y0,y1,w,before;double ymin=1e20,ymax=-1e20,left=0,py; k_hit *hits;
+ size_t i,n;int y,y0=m->v->height,y1=0,w,before;double left=0,py; k_hit *hits;
  if(m->err||!e->n||!(color>>24))return;
- for(i=0;i<e->n;i++){k_edge a=e->e[i];ymin=fmin(ymin,fmin(a.a.y,a.b.y));ymax=fmax(ymax,fmax(a.a.y,a.b.y));}
- y0=k_bound(ymin-.5,m->v->height);y1=k_bound(ymax-.5,m->v->height);if(y0==y1)return;
+ /* A scanline samples y + .5. Cache each edge's half-open row range so
+    inactive edges need only integer comparisons in the inner loop. */
+ for(i=0;i<e->n;i++){
+  k_edge *edge=&e->e[i];
+  edge->first_row=k_bound(fmin(edge->a.y,edge->b.y)-.5,m->v->height);
+  edge->end_row=k_bound(fmax(edge->a.y,edge->b.y)-.5,m->v->height);
+  if(edge->first_row<y0)y0=edge->first_row;
+  if(edge->end_row>y1)y1=edge->end_row;
+ }
+ if(y0==y1)return;
  hits=(k_hit*)malloc(e->n*sizeof *hits);if(!hits){k_fail(m,K_ERR_MEMORY);return;}
  for(y=y0;y<y1;y++){
-  py=y+.5;n=0;for(i=0;i<e->n;i++){k_pt a=e->e[i].a,b=e->e[i].b;
-   if((a.y<=py&&py<b.y)||(b.y<=py&&py<a.y))hits[n++]=(k_hit){a.x+(py-a.y)*(b.x-a.x)/(b.y-a.y),b.y>a.y?1:-1};}
+  py=y+.5;n=0;for(i=0;i<e->n;i++){
+   const k_edge *edge=&e->e[i];
+   if(y<edge->first_row||y>=edge->end_row)continue;
+   k_pt a=edge->a,b=edge->b;
+   hits[n++]=(k_hit){a.x+(py-a.y)*(b.x-a.x)/(b.y-a.y),b.y>a.y?1:-1};
+  }
   qsort(hits,n,sizeof *hits,k_hit_cmp);w=0;
   for(i=0;i<n;){double xx=hits[i].x;int delta=0,count=0;before=w;do{delta+=hits[i].d;count++;i++;}while(i<n&&hits[i].x==xx);
    if(rule)w^=count&1;else w+=delta;
