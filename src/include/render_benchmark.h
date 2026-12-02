@@ -20,6 +20,16 @@ using scene_output::Surface;
 void set_raster_target(const video_t& video, void (*flush)(), void (*sync_display)() = nullptr);
 // For pipelined transfers, record the completed transfer's actual latency.
 void record_copy_time(double milliseconds);
+
+#ifdef KEHMRA_TAB5_ATLAS
+struct PanelBounds { int x, y, width, height; };
+size_t atlas_panel_count();
+PanelBounds atlas_panel_bounds(size_t index);
+bool bake_atlas_panel(size_t index, const video_t& video);
+using AtlasView = bool (*)(float left, float top, float units_per_pixel, int x, int y);
+void set_atlas_view(AtlasView draw);
+#endif
+
 bool start(const Output& output);
 void render(uint64_t time_us, const touch_t& touch);
 void stop();

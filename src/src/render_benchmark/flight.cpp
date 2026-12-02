@@ -49,6 +49,9 @@ double copy_time;
 uint64_t sample_start;
 bool failed, report_pending;
 char last_report[160];
+#ifdef KEHMRA_TAB5_ATLAS
+AtlasView atlas_view;
+#endif
 
 Camera camera_at(uint64_t time_us)
 {
@@ -113,25 +116,30 @@ void word(size_t offset, float number)
     }
 }
 
-unsigned submit(Camera camera)
+void viewbox(float left, float top, float w, float h)
 {
-    camera.span = std::max(320.0f, camera.span);
-    const float w = camera.span * canvas_width / canvas_height;
-    const float left = camera.x - w / 2, top = camera.y - camera.span / 2;
     program.assign(std::begin(benchmark_prefix), std::end(benchmark_prefix));
     // ViewBox follows the five-byte Clear command.
     word(6, left);
     word(10, top);
     word(14, w);
-    word(18, camera.span);
+    word(18, h);
+}
+
+unsigned submit(Camera camera, bool write_program = true)
+{
+    camera.span = std::max(320.0f, camera.span);
+    const float w = camera.span * canvas_width / canvas_height;
+    const float left = camera.x - w / 2, top = camera.y - camera.span / 2;
+    if (write_program) viewbox(left, top, w, camera.span);
     unsigned visible = 0;
     for (const auto& panel : benchmark_panels) {
         if (panel.x >= left + w || panel.x + panel.width <= left ||
             panel.y >= top + camera.span || panel.y + panel.height <= top) continue;
-        program.insert(program.end(), panel.bytes, panel.bytes + panel.size);
+        if (write_program) program.insert(program.end(), panel.bytes, panel.bytes + panel.size);
         ++visible;
     }
-    program.push_back(K_END);
+    if (write_program) program.push_back(K_END);
     return visible;
 }
 
@@ -144,8 +152,13 @@ void draw_stats(double fps, double vm, double copy, unsigned panels, float zoom)
     struct Metric { const char* label; double value; const char* format; uint32_t color; };
     const Metric metrics[] = {
         {"FRAMES / SEC", fps, "%.1f", 0xff86e7d2},
+#ifdef KEHMRA_TAB5_ATLAS
+        {atlas_view ? "ATLAS FRAME" : "KEHMRA", vm, "%.2f ms", 0xffb7adff},
+        {atlas_view ? "DMA WAIT" : "FRAME COPY", copy, "%.2f ms", 0xffffb685},
+#else
         {"KEHMRA", vm, "%.2f ms", 0xffb7adff},
         {"FRAME COPY", copy, "%.2f ms", 0xffffb685},
+#endif
     };
     char value[48];
     for (int i = 0; i < 3; ++i) {
@@ -157,7 +170,11 @@ void draw_stats(double fps, double vm, double copy, unsigned panels, float zoom)
     screen.drawFastVLine(901, stats_y + 2, 68, 0x394765);
     std::snprintf(value, sizeof(value), "Zoom %.2fx  /  %u panels", zoom, panels);
     text(928, stats_y + 34, 33, ink, value);
+#ifdef KEHMRA_TAB5_ATLAS
+    text(928, stats_y + 63, 24, muted, atlas_view ? "1280 x 512  /  vector atlas" : "1280 x 512  /  live vector");
+#else
     text(928, stats_y + 63, 24, muted, "1280 x 512  /  no frame cache");
+#endif
     screen.endWrite();
 }
 
@@ -179,6 +196,33 @@ void record_copy_time(double milliseconds)
 {
     copy_time = milliseconds;
 }
+
+#ifdef KEHMRA_TAB5_ATLAS
+size_t atlas_panel_count()
+{
+    return sizeof(benchmark_panels) / sizeof(*benchmark_panels);
+}
+
+PanelBounds atlas_panel_bounds(size_t index)
+{
+    const auto& panel = benchmark_panels[index];
+    return {int(panel.x), int(panel.y), int(panel.width), int(panel.height)};
+}
+
+bool bake_atlas_panel(size_t index, const video_t& video)
+{
+    const auto& panel = benchmark_panels[index];
+    viewbox(panel.x, panel.y, panel.width, panel.height);
+    program.insert(program.end(), panel.bytes, panel.bytes + panel.size);
+    program.push_back(K_END);
+    return kehmra_execute(&video, program.data(), program.size()).code == K_OK;
+}
+
+void set_atlas_view(AtlasView draw)
+{
+    atlas_view = draw;
+}
+#endif
 
 bool start(const Output& target)
 {
@@ -209,20 +253,39 @@ void render(uint64_t time_us, const touch_t& touch)
     while (touch.read_event(touch.context, &ignored)) {}
     if (failed) return;
     const Camera camera = camera_at(time_us);
-    const unsigned panels = submit(camera);
+#ifdef KEHMRA_TAB5_ATLAS
+    const bool use_atlas = atlas_view != nullptr;
+#else
+    const bool use_atlas = false;
+#endif
+    const unsigned panels = submit(camera, !use_atlas);
     const auto t0 = Clock::now();
-    const auto status = kehmra_execute(raster_target ? raster_target : &viewport,
-                                       program.data(), program.size());
-    if (status.code == K_OK && flush_raster) flush_raster();
-    const auto t1 = Clock::now();
-    if (status.code != K_OK) {
-        failed = report_pending = true;
-        std::snprintf(last_report, sizeof(last_report), "KEHMRA: %s at byte %zu\n",
-                      kehmra_error(status.code), status.offset);
-        return;
-    }
+    bool cached = false;
     copy_time = -1;
-    output->present_canvas(0, view_y);
+#ifdef KEHMRA_TAB5_ATLAS
+    if (atlas_view) {
+        const float span = std::max(320.0f, camera.span);
+        const float units = span / canvas_height;
+        cached = atlas_view(camera.x - units * canvas_width / 2, camera.y - span / 2, units, 0, view_y);
+        if (!cached) {
+            atlas_view = nullptr;
+            submit(camera);
+        }
+    }
+#endif
+    if (!cached) {
+        const auto status = kehmra_execute(raster_target ? raster_target : &viewport,
+                                           program.data(), program.size());
+        if (status.code != K_OK) {
+            failed = report_pending = true;
+            std::snprintf(last_report, sizeof(last_report), "KEHMRA: %s at byte %zu\n",
+                          kehmra_error(status.code), status.offset);
+            return;
+        }
+        if (flush_raster) flush_raster();
+    }
+    const auto t1 = Clock::now();
+    if (!cached) output->present_canvas(0, view_y);
     const auto t2 = Clock::now();
 
     const double vm = ms(t1 - t0);
@@ -238,8 +301,9 @@ void render(uint64_t time_us, const touch_t& touch)
     const float zoom = canvas_height / camera.span;
     draw_stats(fps, average_vm, average_copy, panels, zoom);
     std::snprintf(last_report, sizeof(last_report),
-                  "Render Flight: %.1f FPS | VM %.2f ms (peak %.2f) | copy %.2f ms | %.2fx | %u panels\n",
-                  fps, average_vm, sample.peak, average_copy, zoom, panels);
+                  "Render Flight: %.1f FPS | %s %.2f ms (peak %.2f) | %s %.2f ms | %.2fx | %u panels\n",
+                  fps, cached ? "atlas" : "VM", average_vm, sample.peak,
+                  cached ? "DMA wait" : "copy", average_copy, zoom, panels);
     report_pending = true;
     sample = {};
     sample_start = time_us;

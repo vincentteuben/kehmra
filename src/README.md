@@ -131,10 +131,10 @@ to regenerate the font table after editing the atlas.
 
 ### Render Flight
 
-The landscape benchmark flies across six colorful panels of vector text
-and logos. It draws each visible panel from bytecode on every frame, with
-no rendered frames or glyph textures cached. The 1280×512 viewport leaves
-room for frame rate, KEHMRA render time, and frame copy time.
+The landscape demo flies across six colorful panels of vector text and
+logos in a 1280×512 viewport. `tab5_render_benchmark` rasterizes the panels
+with KEHMRA at startup, then pans and zooms a compressed atlas at the
+display refresh rate. Windows renders the original bytecode every frame.
 
 ```powershell
 pio run -e windows_render_benchmark
@@ -142,16 +142,10 @@ pio run -e windows_render_benchmark
 pio run -e tab5_render_benchmark -t upload
 ```
 
-The console or USB serial output at 115200 baud reports averages, peak VM
-time, zoom, and the number of submitted panels once per second. VM time
-includes rasterization and writing the RGB565 buffer. On the Tab5, the raster
-adapter assembles blocks of scanlines in internal RAM and transfers them to
-PSRAM with AXI GDMA. A solid full-frame clear can be handled by the PPA.
-The ESP32-P4 pixel processor rotates and transfers the frame into the native
-display buffer while the CPU uses a second buffer for the next frame.
-Copy time measures that transfer's latency, which overlaps VM time.
-Windows copy time measures the SDL surface blit. Its FPS also includes
-texture upload and presentation.
+USB serial output at 115200 baud reports FPS, zoom and frame timing once per
+second. On Tab5, atlas frame time includes the wait for VSync, and DMA wait
+is the time the CPU spends waiting for an outstanding strip copy.
+`tab5_profile` runs the live vector workload and the opcode stress test.
 
 The [performance report](docs/performance.md) includes native and Tab5
 profiling commands, function timings, and measurements of hardware fills.

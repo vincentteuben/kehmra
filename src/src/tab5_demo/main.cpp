@@ -13,6 +13,9 @@
 #include <lgfx/v1/platforms/esp32p4/Panel_DSI.hpp>
 #include "render_benchmark.h"
 #include "flight_raster.h"
+#ifdef KEHMRA_TAB5_ATLAS
+#include "flight_atlas.h"
+#endif
 namespace scene = render_benchmark;
 #elif defined(KEHMRA_MATCH3)
 #include "match3.h"
@@ -70,6 +73,28 @@ const video_t raster_video{
     }
 };
 constexpr int landscape_rotation = 1;
+#ifdef KEHMRA_TAB5_ATLAS
+scene::FlightAtlas atlas;
+struct DsiPanelAccess : lgfx::Panel_DSI {
+    static esp_lcd_panel_handle_t handle(lgfx::Panel_DSI& panel)
+    {
+        return panel.*(&DsiPanelAccess::_disp_panel_handle);
+    }
+};
+
+void setup_atlas()
+{
+    if (!panel_pixels) return;
+    auto& panel = *static_cast<lgfx::Panel_DSI*>(M5.Display.getPanel());
+    if (!atlas.start(DsiPanelAccess::handle(panel), static_cast<const uint16_t*>(panel_pixels))) {
+        Serial.println("Flight atlas unavailable, using live vectors");
+        return;
+    }
+    scene::set_atlas_view([](float left, float top, float units, int x, int y) {
+        return atlas.draw(left, top, units, x, y);
+    });
+}
+#endif
 constexpr int tile_side = 16;
 constexpr size_t canvas_bytes = scene::canvas_width * scene::canvas_height * sizeof(uint16_t);
 constexpr size_t panel_bytes = scene::width * scene::height * sizeof(uint16_t);
@@ -453,6 +478,9 @@ void setup()
                                                                      scene::canvas_side));
 #endif
     ready = output.canvas_pixels && scene::start(output);
+#ifdef KEHMRA_TAB5_ATLAS
+    if (ready) setup_atlas();
+#endif
     if (!ready) {
         Serial.println("KEHMRA scene: initialization failed");
     }

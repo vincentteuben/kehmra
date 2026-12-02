@@ -1,8 +1,5 @@
-.pio/
+.pio
 .vscode/.browse.c_cpp.db*
 .vscode/c_cpp_properties.json
 .vscode/launch.json
-build/
-test/output/
-__pycache__/
-*.pyc
+.vscode/ipch
