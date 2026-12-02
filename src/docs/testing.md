@@ -2,6 +2,8 @@
 
 ## Execution
 
+On Windows, run `pio run -e windows_x86` and `pio test -e windows_x86`. This default environment installs its own MinGW/GCC compiler through PlatformIO. The `native` environment uses the system compiler instead, and is suitable for Linux/macOS or a Windows host where GCC is already on PATH.
+
 `pio test -e native` runs the Unity C tests. `python tools/run_tests.py` runs the same C test functions with a standalone adapter and then the Python loader integration checks. Run from the repository's `src` folder, which contains `platformio.ini`; C tests also search parent directories for fixtures when executed from the PlatformIO build directory. No Python or image libraries are needed to run the C tests.
 
 ## Continuous integration
@@ -9,6 +11,8 @@
 GitHub Actions runs `.github/workflows/tests.yml` on every push to any branch and on every pull request. The workflow lives at the repository root as required by GitHub; its test commands run inside `src`. You can also start it manually from the repository's **Actions → Tests → Run workflow** page.
 
 The workflow runs the complete standalone suite with GCC, Clang, and Clang with AddressSanitizer and UndefinedBehaviorSanitizer. Every job includes the C tests, pixel-exact reference comparisons, independent logo oracle, and SVG loader integration checks. Sanitizer findings fail the job. No reference images are regenerated during CI. Visual regression failures are uploaded as artifacts for seven days when the C tests produce `test/output/` files.
+
+A Windows job additionally builds the default PlatformIO target, executes the Unity C tests with `pio test -e windows_x86`, and runs the standalone C suite plus SVG integration checks using the GCC executable from PlatformIO's downloaded MinGW package.
 
 These checks run after pushing to GitHub; local commits alone do not start GitHub Actions.
 

@@ -25,9 +25,11 @@ Open **`src/`** as the PlatformIO project; its configuration is **[`src/platform
 
 ```sh
 cd src
-pio test -e native
-pio run -e native
+pio run -e windows_x86
+pio test -e windows_x86
 ```
+
+`windows_x86` is the default Windows target and automatically installs its MinGW/GCC toolchain through PlatformIO. No separate GCC installation or PATH changes are needed. On Linux/macOS, use `pio run -e native` and `pio test -e native` with a system GCC toolchain.
 
 With Python 3 and GCC, the same test suite can run without PlatformIO:
 

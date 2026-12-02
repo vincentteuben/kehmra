@@ -11,15 +11,24 @@ A portable, C99, single-header 2D vector graphics VM. SVG is one input language,
 ## Quick start (PlatformIO / VS Code)
 
 1. Open the repository's `src` folder containing `platformio.ini` as the PlatformIO project. The repository's `design` folder contains the original SVG designs.
-2. Install PlatformIO IDE and have a native GCC-compatible toolchain on PATH. On Windows, use an MSYS2 UCRT64 or MinGW-w64 GCC toolchain (make its `bin` directory available to VS Code). On Ubuntu, install `build-essential` and Python 3.
-3. Run **PlatformIO: Test** for the `native` environment, or use its terminal:
+2. Install PlatformIO IDE. On Windows, select the **`windows_x86`** environment (also the default); PlatformIO downloads its MinGW/GCC toolchain automatically. A separate GCC installation or PATH configuration is not needed.
+3. Use **Project Tasks → windows_x86 → General → Build** and **Advanced → Test**, or its terminal:
 
 ```sh
-pio test -e native
-pio run -e native
+pio run -e windows_x86
+pio test -e windows_x86
 ```
 
-PlatformIO will need to fetch its Native platform and Unity the first time, unless they are already cached. The C engine and the native demo have no third-party runtime dependencies. The archive intentionally does not vendor PlatformIO or Unity. PlatformIO execution and Windows execution have not been verified in the creation environment; the same C sources were compiled and tested using GCC and Clang on Linux.
+If VS Code still shows **Build (native)**, switch its PlatformIO environment selector to **windows_x86**, or invoke the explicit commands above. PlatformIO's `native` platform deliberately uses a system compiler; it does not install GCC.
+
+On Linux/macOS, use the `native` environment with a GCC-compatible system toolchain on PATH (`build-essential` on Ubuntu):
+
+```sh
+pio run -e native
+pio test -e native
+```
+
+PlatformIO fetches its platform, compiler (Windows target), and Unity on first use. The C engine and rendering CLI have no third-party runtime dependencies. CI builds and tests the Windows target with PlatformIO in addition to the standalone Linux GCC/Clang checks.
 
 ## Quick start without PlatformIO
 
@@ -49,7 +58,7 @@ Create `build/` first if you have not run the standalone test runner. Render usi
 .\build\kehmra.exe build/logo.bin build/logo.ppm 4096 4096
 ```
 
-The CLI accepts `input.bin output.ppm width height`. With the PlatformIO build, invoke the corresponding executable in `.pio/build/native/` instead. A 1280×720 render uses the same bytecode; the viewBox is centered with preserved aspect ratio. PPM is written as binary P6 RGB888; the 4096² image is about 48 MiB before compression.
+The CLI accepts `input.bin output.ppm width height`. With the PlatformIO Windows build, invoke `.pio/build/windows_x86/program.exe`; the native build uses `.pio/build/native/program`. A 1280×720 render uses the same bytecode; the viewBox is centered with preserved aspect ratio. PPM is written as binary P6 RGB888; the 4096² image is about 48 MiB before compression.
 
 ## Runtime integration
 
