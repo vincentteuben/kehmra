@@ -146,6 +146,14 @@ Enter inserts a line break, Tab inserts four spaces, and Esc closes the
 window. The view scrolls to keep the caret visible. KEHMRA's bundled font
 shows unsupported characters as `?`.
 
+The Windows editor uses `kehmra_draw_string_lcd`. It samples glyphs at
+subpixel resolution and delivers filtered coverage for horizontal RGB
+stripes. The editor blends each channel into the current background,
+including the selection highlight.
+Glyph advances preserve the original side bearings from the SVG atlas.
+`kehmra_glyph_advance` gives the same pair spacing used by the renderer,
+so caret positioning and hit testing follow the text.
+
 ### Render Flight
 
 The landscape demo flies across six colorful panels of vector text and
@@ -166,6 +174,16 @@ is the time the CPU spends waiting for an outstanding strip copy.
 
 The [performance report](docs/performance.md) includes native and Tab5
 profiling commands, function timings, and measurements of hardware fills.
+
+### Prismatic Drift
+
+A full-screen Tab5 kaleidoscope with fluid, morphing ribbons and four
+continuously blended palettes. The procedural renderer writes directly to
+the panel over DMA. USB serial reports FPS at 115200 baud.
+
+```powershell
+pio run -e tab5_psychedelic -t upload
+```
 
 ## Render the original logo
 

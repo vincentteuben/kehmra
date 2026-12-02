@@ -40,6 +40,16 @@ kehmra_status kehmra_execute(const video_t *video, const uint8_t *bytes, size_t 
 /* Draw UTF-8 at a left baseline in device pixels. Unsupported glyphs use '?'. */
 kehmra_status kehmra_draw_string(const video_t *video, float x, float baseline_y,
                                  float size, uint32_t color, const char *text);
+/* Advance in device pixels, including kerning with next. Use next=0 at a line end. */
+float kehmra_glyph_advance(uint32_t glyph, uint32_t next, float size);
+/* LCD text uses horizontal R/G/B stripes. Coverage is packed as 0x00RRGGBB,
+   including paint alpha. Blend each channel independently with the destination. */
+typedef void (*kehmra_lcd_pixel)(void *context, uint16_t x, uint16_t y,
+                                uint32_t rgb, uint32_t coverage);
+kehmra_status kehmra_draw_string_lcd(uint16_t width, uint16_t height,
+                                    float x, float baseline_y, float size,
+                                    uint32_t color, const char *text,
+                                    kehmra_lcd_pixel pixel, void *context);
 const char *kehmra_error(kehmra_result result);
 #ifdef __cplusplus
 }
@@ -79,6 +89,13 @@ typedef struct {
 } k_edge;
 typedef struct { int x, d; } k_hit;
 typedef struct { k_edge *e; size_t n,cap; } k_edges;
+enum { K_LCD_GRID = 6, K_LCD_STRIPES = 3, K_LCD_SAMPLES = K_LCD_GRID*K_LCD_GRID/K_LCD_STRIPES };
+typedef struct {
+    kehmra_lcd_pixel pixel;
+    void *context;
+    uint8_t *coverage;
+    int width, row, first, end;
+} k_lcd;
 typedef struct {
  const video_t *v; const uint8_t *b; size_t n,i; kehmra_result err;
  double scale,ox,oy,width; uint32_t fill,stroke; int fe,se,rule;
@@ -86,6 +103,7 @@ typedef struct {
  k_edges edges;
  k_hit *hits;
  size_t hit_capacity;
+ k_lcd *lcd;
 } k_vm;
 static void k_fail(k_vm *m,kehmra_result e){if(!m->err)m->err=e;}
 static int k_grow(k_vm *m,void **p,size_t *cap,size_t need,size_t item){
@@ -209,9 +227,49 @@ static void k_poly_edges(k_vm *m, k_edges *edges, const k_pt *points, size_t cou
     k_edge_add(m, edges, points[count - 1], points[0], previous, first);
 }
 static int k_hit_cmp(const void *a,const void *b){return ((const k_hit *)a)->x - ((const k_hit *)b)->x;}
+
+static void k_lcd_flush(k_lcd *lcd, uint32_t color)
+{
+    const int first = lcd->first > 2 ? (lcd->first - 2) / K_LCD_STRIPES : 0;
+    int end = (lcd->end + 4) / K_LCD_STRIPES;
+    if (lcd->first == lcd->end) return;
+    if (end > lcd->width) end = lcd->width;
+    /* A symmetric five-tap filter reduces color fringing at hard edges. */
+    for (int x = first; x < end; ++x) {
+        uint32_t packed = 0;
+        for (int channel = 0; channel < K_LCD_STRIPES; ++channel) {
+            const uint8_t *p = lcd->coverage + K_LCD_STRIPES * x + channel;
+            const unsigned sum = p[0] + 2u*p[1] + 3u*p[2] + 2u*p[3] + p[4];
+            const unsigned mask = (sum * (color >> 24) + 9*K_LCD_SAMPLES/2) / (9*K_LCD_SAMPLES);
+            packed = (packed << 8) | mask;
+        }
+        if (packed) lcd->pixel(lcd->context, (uint16_t)x, (uint16_t)lcd->row, color & 0xffffffu, packed);
+    }
+    memset(lcd->coverage + lcd->first + 2, 0, (size_t)(lcd->end - lcd->first));
+    lcd->first = lcd->end = 0;
+}
+
+static void k_lcd_span(k_lcd *lcd, int y, int x0, int x1, uint32_t color)
+{
+    const int samples_per_stripe = K_LCD_GRID / K_LCD_STRIPES;
+    const int row = y / K_LCD_GRID;
+    const int first = x0 / samples_per_stripe;
+    const int end = (x1 + samples_per_stripe - 1) / samples_per_stripe;
+    if (row != lcd->row) k_lcd_flush(lcd, color);
+    lcd->row = row;
+    if (lcd->first == lcd->end || first < lcd->first) lcd->first = first;
+    if (end > lcd->end) lcd->end = end;
+    for (int stripe = first; stripe < end; ++stripe) {
+        const int lo = stripe * samples_per_stripe;
+        const int hi = lo + samples_per_stripe;
+        lcd->coverage[stripe + 2] += (uint8_t)((x1 < hi ? x1 : hi) - (x0 > lo ? x0 : lo));
+    }
+}
+
 static void k_span(k_vm *m,int y,int x0,int x1,uint32_t color){
  int x;
  if(x1<=x0)return;
+ if(m->lcd){k_lcd_span(m->lcd,y,x0,x1,color);return;}
  if(m->v->fill_span)m->v->fill_span((uint16_t)x0,(uint16_t)y,(uint16_t)(x1-x0),color);
  else for(x=x0;x<x1;x++)m->v->set_pixel((uint16_t)x,(uint16_t)y,color);
 }
@@ -318,6 +376,7 @@ static void k_scan(k_vm *m, k_edges *edges, int rule, uint32_t color)
             else if (before && !winding) k_span(m, y, left, x, color);
         }
     }
+    if (m->lcd) k_lcd_flush(m->lcd, color);
     KP_END(scan);
 }
 static unsigned k_steps(double r){double a;if(r<=KEHMRA_FLATNESS)return 12;a=acos(fmax(-1.0,1.0-KEHMRA_FLATNESS/r));if(a<=0||K_PI/a>8192)return 8192;return (unsigned)fmax(12,ceil(K_PI/a));}
@@ -502,12 +561,39 @@ static size_t k_utf8_length(const uint8_t *p, size_t remaining)
     return n;
 }
 
+static unsigned k_glyph_code(uint32_t glyph)
+{
+    return glyph >= 0x20 && glyph <= 0x7f ? (unsigned)glyph : '?';
+}
+
+static int k_pair_adjust(unsigned left, unsigned right)
+{
+    size_t lo = 0, hi = sizeof k_font_pair_keys / sizeof *k_font_pair_keys;
+    const unsigned key = left << 8 | right;
+    if (left <= ' ' || right <= ' ') return 0;
+    while (lo < hi) {
+        const size_t mid = lo + (hi - lo) / 2;
+        if (k_font_pair_keys[mid] < key) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo < sizeof k_font_pair_keys / sizeof *k_font_pair_keys && k_font_pair_keys[lo] == key
+        ? k_font_pair_adjustments[lo] : 0;
+}
+
+float kehmra_glyph_advance(uint32_t glyph, uint32_t next, float size)
+{
+    const unsigned left = k_glyph_code(glyph);
+    const int advance = k_font_advances[left - 0x20] + k_pair_adjust(left, next ? k_glyph_code(next) : 0);
+    return (float)(advance * (size / (32.0 * 256.0)));
+}
+
 static size_t k_draw_text(k_vm *m, k_path *path, double x, double y, double size,
                           const uint8_t *text, size_t length)
 {
     const double scale = size / 32.0;
     const int stroke = m->se, rule = m->rule;
     double pen = x;
+    unsigned previous = 0;
     size_t i = 0;
     if (!isfinite(x) || !isfinite(y) || !isfinite(size) ||
         fabs(x) > 1e8 || fabs(y) > 1e8 || size <= 0 || size > 1e8) {
@@ -524,15 +610,19 @@ static size_t k_draw_text(k_vm *m, k_path *path, double x, double y, double size
             if (value == '\r' && i < length && text[i] == '\n') ++i;
             pen = x;
             y += 38.0 * scale;
+            previous = 0;
         } else if (value == '\t') {
             pen += 4 * (k_font_advances[0] / 256.0) * scale;
+            previous = 0;
         } else {
             if (value < 0x20 || value > 0x7f) {
                 i += k_utf8_length(text + i - 1, length - i + 1) - 1;
                 value = '?';
             }
+            pen += k_pair_adjust(previous, value) * (scale / 256.0);
             k_font_glyph(m, path, value - 0x20, pen, y, scale);
             pen += (k_font_advances[value - 0x20] / 256.0) * scale;
+            previous = value;
         }
     }
     m->se = stroke;
@@ -556,6 +646,37 @@ kehmra_status kehmra_draw_string(const video_t *video, float x, float baseline_y
                         (const uint8_t *)text, strlen(text));
     k_free(&m.path);
     k_free_raster(&m);
+    return (kehmra_status){m.err, bytes};
+}
+
+kehmra_status kehmra_draw_string_lcd(uint16_t width, uint16_t height,
+                                    float x, float baseline_y, float size,
+                                    uint32_t color, const char *text,
+                                    kehmra_lcd_pixel pixel, void *context)
+{
+    k_vm m = {0};
+    k_lcd lcd = {0};
+    video_t grid = {0};
+    size_t bytes;
+    if (!text || !pixel || !width || !height) return (kehmra_status){K_ERR_ARGUMENT, 0};
+    if (width > UINT16_MAX/K_LCD_GRID || height > UINT16_MAX/K_LCD_GRID)
+        return (kehmra_status){K_ERR_LIMIT, 0};
+    lcd.coverage = (uint8_t *)calloc((size_t)width*K_LCD_STRIPES + 4, 1);
+    if (!lcd.coverage) return (kehmra_status){K_ERR_MEMORY, 0};
+    lcd.pixel = pixel;
+    lcd.context = context;
+    lcd.width = width;
+    grid.width = (uint16_t)(width*K_LCD_GRID);
+    grid.height = (uint16_t)(height*K_LCD_GRID);
+    m.v = &grid;
+    m.lcd = &lcd;
+    m.scale = K_LCD_GRID;
+    m.fe = 1;
+    m.fill = color;
+    bytes = k_draw_text(&m, &m.path, x, baseline_y, size, (const uint8_t *)text, strlen(text));
+    k_free(&m.path);
+    k_free_raster(&m);
+    free(lcd.coverage);
     return (kehmra_status){m.err, bytes};
 }
 

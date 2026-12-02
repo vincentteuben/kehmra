@@ -152,7 +152,53 @@ static void test_draw_string_opcode(void)
 static void test_invalid_video(void){const uint8_t b[]={255};kehmra_status s=kehmra_execute(NULL,b,sizeof b);TEST_ASSERT_TRUE_MESSAGE(s.code==K_ERR_ARGUMENT,"NULL video");}
 static void test_reset_between_executions(void){const unsigned char a[]={0x17,0,0xff},b[]={3,0,0,0,0,0,0,0,0,0,0,0x80,0x3f,0,0,0x80,0x3f,0xff};video_t v;TEST_ASSERT_TRUE_MESSAGE(host_open(64,64),"allocation");v=host_video();TEST_ASSERT_TRUE_MESSAGE(kehmra_execute(&v,a,sizeof a).code==K_OK,"state disable");TEST_ASSERT_TRUE_MESSAGE(kehmra_execute(&v,b,sizeof b).code==K_OK&&host.rgb[0]==0,"default fill reset");}
 static void test_all_logo_prefixes(void){char p[512];size_t n,i;unsigned char *b;video_t v;int ok=1;TEST_ASSERT_TRUE_MESSAGE(root!=NULL,"project root");location(p,sizeof p,"fixtures","logo","bin");b=host_read(p,&n);TEST_ASSERT_TRUE_MESSAGE(b!=NULL,"logo fixture");if(!host_open(64,64)){free(b);TEST_ASSERT_TRUE_MESSAGE(0,"allocation");}v=host_video();for(i=0;i<n;i++)if(kehmra_execute(&v,b,i).code==K_OK||host.out_of_bounds){ok=0;break;}free(b);TEST_ASSERT_TRUE_MESSAGE(ok,"truncated logo accepted or drew outside framebuffer");}
+typedef struct { uint32_t mask[32*32]; int different, out_of_bounds; } lcd_capture;
+static void lcd_sample(void *context, uint16_t x, uint16_t y, uint32_t color, uint32_t mask)
+{
+    lcd_capture *capture = (lcd_capture *)context;
+    if (x >= 32 || y >= 32 || color != 0x123456u) {
+        capture->out_of_bounds = 1;
+        return;
+    }
+    capture->mask[y*32 + x] = mask;
+    const unsigned r = mask >> 16, g = (mask >> 8) & 255, b = mask & 255;
+    capture->different |= r != g || g != b;
+}
+
+static void test_lcd_text(void)
+{
+    lcd_capture a = {{0},0,0}, b = {{0},0,0}, half = {{0},0,0};
+    TEST_ASSERT_TRUE_MESSAGE(kehmra_draw_string_lcd(32,32,1,25,27,0xff123456u,"I",lcd_sample,&a).code == K_OK,
+                             "LCD rendering");
+    TEST_ASSERT_TRUE_MESSAGE(kehmra_draw_string_lcd(32,32,1.34f,25,27,0xff123456u,"I",lcd_sample,&b).code == K_OK,
+                             "fractional LCD rendering");
+    TEST_ASSERT_TRUE_MESSAGE(kehmra_draw_string_lcd(32,32,1,25,27,0x80123456u,"I",lcd_sample,&half).code == K_OK,
+                             "translucent LCD rendering");
+    TEST_ASSERT_TRUE_MESSAGE(!a.out_of_bounds && !b.out_of_bounds && !half.out_of_bounds && a.different &&
+                             memcmp(a.mask,b.mask,sizeof a.mask) != 0, "LCD masks must respond to subpixel movement");
+    for (size_t i = 0; i < 32*32; ++i) {
+        for (unsigned shift = 0; shift < 24; shift += 8) {
+            const int full = (a.mask[i] >> shift) & 255, partial = (half.mask[i] >> shift) & 255;
+            TEST_ASSERT_TRUE_MESSAGE(abs(full - 2*partial) <= 2, "LCD coverage must include paint alpha");
+        }
+    }
+}
+
+static void test_font_spacing(void)
+{
+    const float digit = kehmra_glyph_advance('0', 0, 32);
+    for (unsigned ch = '1'; ch <= '9'; ++ch) {
+        TEST_ASSERT_TRUE_MESSAGE(kehmra_glyph_advance(ch, 0, 32) == digit, "digits must be tabular");
+    }
+    TEST_ASSERT_TRUE_MESSAGE(kehmra_glyph_advance('A', 0, 32) == 20.875f, "atlas advance");
+    TEST_ASSERT_TRUE_MESSAGE(kehmra_glyph_advance('A', 'V', 32) == 18.625f, "tighten AV");
+    TEST_ASSERT_TRUE_MESSAGE(kehmra_glyph_advance('[', 'j', 32) - kehmra_glyph_advance('[', 0, 32) == 1.5f,
+                             "make room for the overhanging j");
+}
+
 int main(void){resolve_root();(void)UNITY_BEGIN();
+ RUN_TEST(test_font_spacing);
+ RUN_TEST(test_lcd_text);
  RUN_TEST(test_end_only);RUN_TEST(test_sample_edges);RUN_TEST(test_hello_world_opcode);RUN_TEST(test_hello_world_api);
  RUN_TEST(test_rectangle_pixel_backend);
  RUN_TEST(test_draw_string);RUN_TEST(test_draw_string_viewbox);RUN_TEST(test_draw_string_pixel_backend);

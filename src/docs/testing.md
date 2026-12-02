@@ -43,7 +43,7 @@ host memory for its framebuffer and reference.
 | open_fill, closed_stroke, empty, path_lifetime, end_only | Path semantics and untouched framebuffer on END |
 | logo | Original logo, 4096×4096, exact pixel match |
 
-Additional C tests cover pixel-only and span-only backends, including rectangle output with and without the bulk rectangle callback. They also cover the independent logo geometry oracle, invalid and truncated instructions, invalid numeric values, path errors, geometry limits, state reset, and every strict prefix of the 1,386-byte logo stream. Font tests check all 96 glyph slots, UTF-8 fallback and line layout, and malformed `DrawString` instructions. Both the opcode and `kehmra_draw_string` are checked against the same `Hello World!` reference. 58 C tests total.
+Additional C tests cover pixel-only and span-only backends, including rectangle output with and without the bulk rectangle callback. They also cover the independent logo geometry oracle, invalid and truncated instructions, invalid numeric values, path errors, geometry limits, state reset, and every strict prefix of the 1,386-byte logo stream. Font tests check all 96 glyph slots, UTF-8 fallback, line layout, kerning, RGB subpixel masks, and malformed `DrawString` instructions. Both the opcode and `kehmra_draw_string` are checked against the same `Hello World!` reference. 60 C tests total.
 
 ## Opcode coverage
 
