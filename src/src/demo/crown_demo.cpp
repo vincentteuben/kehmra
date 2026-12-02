@@ -10,6 +10,9 @@
 namespace crown_demo {
 namespace {
 
+void draw_circle(Surface& target, int x, int y, int radius, uint32_t color);
+void fill_circle(Surface& target, int x, int y, int radius, uint32_t color);
+
 constexpr int pose_count = 64;
 constexpr int pose_capacity = 1024;
 constexpr int star_count = 150;
@@ -223,8 +226,8 @@ void draw_scene(uint64_t time_us)
 
     constexpr int center = canvas_side / 2;
     canvas.startWrite();
-    canvas.drawCircle(center, center, 195, 0x353065u);
-    canvas.drawCircle(center, center, 210, 0x26254cu);
+    draw_circle(canvas, center, center, 195, 0x353065u);
+    draw_circle(canvas, center, center, 210, 0x26254cu);
     for (int orbit_index = 0; orbit_index < 3; ++orbit_index) {
         for (int trail = 26; trail >= 0; --trail) {
             const float angle = orbit * (orbit_index == 1 ? -1 : 1)
@@ -232,7 +235,7 @@ void draw_scene(uint64_t time_us)
             const int x = center + static_cast<int>((194 + orbit_index * 7) * std::cos(angle));
             const int y = center + static_cast<int>((194 + orbit_index * 7) * std::sin(angle));
             const uint32_t color = spectrum(color_step + orbit_index * 58 + trail);
-            canvas.fillCircle(x, y, trail == 0 ? 5 : 1 + (26 - trail) / 9, color);
+            fill_circle(canvas, x, y, trail == 0 ? 5 : 1 + (26 - trail) / 9, color);
             if (trail == 0) {
                 canvas.drawFastHLine(x - 9, y, 19, 0xe9f8ffu);
                 canvas.drawFastVLine(x, y - 9, 19, 0xe9f8ffu);
@@ -321,20 +324,20 @@ void draw_pulses(const Pulse (&list)[4], uint64_t time_us, bool erase)
     display.endWrite();
 }
 
-} // namespace
-
-void Surface::drawCircle(int x, int y, int radius, uint32_t color)
+void draw_circle(Surface& target, int x, int y, int radius, uint32_t color)
 {
-    outline_circle(x, y, radius, [&](int px, int py) { drawPixel(px, py, color); });
+    outline_circle(x, y, radius, [&](int px, int py) { target.drawPixel(px, py, color); });
 }
 
-void Surface::fillCircle(int x, int y, int radius, uint32_t color)
+void fill_circle(Surface& target, int x, int y, int radius, uint32_t color)
 {
     for (int dy = -radius; dy <= radius; ++dy) {
         const int dx = static_cast<int>(std::sqrt(float(radius * radius - dy * dy)));
-        drawFastHLine(x - dx, y + dy, 2 * dx + 1, color);
+        target.drawFastHLine(x - dx, y + dy, 2 * dx + 1, color);
     }
 }
+
+} // namespace
 
 bool start(const Output& target)
 {

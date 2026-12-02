@@ -101,6 +101,21 @@ to launch an energy pulse. Nearby crown points move as the wave reaches them.
 Press Escape to close the simulator. The Tab5 touchscreen triggers the same
 effect with a tap.
 
+### Prism Garden
+
+Prism Garden is an original portrait match-three game with six faceted gems
+rasterized by KEHMRA. Drag a gem to its neighbor or select two neighboring
+gems. Rows and columns of three or more shatter, then new gems fall into
+place. A swap without a match flips back.
+
+```powershell
+pio run -e windows_match3
+.\.pio\build\windows_match3\program.exe
+```
+
+The Windows build uses the same SDL3 SDK as the simulator. For the Tab5,
+build with `pio run -e tab5_match3` or add `-t upload` to flash the game.
+
 ## Render the original logo
 
 The binary is already included; to compile the original SVG yourself:

@@ -7,12 +7,18 @@
 #include <map>
 #include <memory>
 
+#ifdef KEHMRA_MATCH3
+#include "match3.h"
+namespace scene = match3;
+#else
 #include "crown_demo.h"
+namespace scene = crown_demo;
+#endif
 #include "keyboard.h"
 
 namespace {
 
-class SdlSurface : public crown_demo::Surface {
+class SdlSurface : public scene::Surface {
 public:
     explicit SdlSurface(SDL_Surface* surface) : surface(surface) {}
 
@@ -40,7 +46,7 @@ SDL_Surface* canvas;
 
 void present_canvas(int x, int y)
 {
-    const SDL_Rect destination{x, y, crown_demo::canvas_side, crown_demo::canvas_side};
+    const SDL_Rect destination{x, y, scene::canvas_side, scene::canvas_side};
     SDL_BlitSurface(canvas, nullptr, screen, &destination);
 }
 
@@ -56,8 +62,8 @@ bool read_event(void* context, Event* event)
 
 touch_event_t touch_point(touch_event_type type, uint8_t id, float x, float y)
 {
-    const auto px = SDL_clamp(static_cast<int>(x), 0, crown_demo::width - 1);
-    const auto py = SDL_clamp(static_cast<int>(y), 0, crown_demo::height - 1);
+    const auto px = SDL_clamp(static_cast<int>(x), 0, scene::width - 1);
+    const auto py = SDL_clamp(static_cast<int>(y), 0, scene::height - 1);
     return {type, id, static_cast<uint16_t>(px), static_cast<uint16_t>(py)};
 }
 
@@ -151,46 +157,54 @@ int error(const char* operation)
 
 int run()
 {
+    int window_height = scene::height;
+    SDL_Rect usable;
+    if (scene::portrait && SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &usable)) {
+        window_height = SDL_min(window_height, SDL_max(240, usable.h - 56));
+    }
+    const int window_width = window_height * scene::width / scene::height;
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
-    if (!SDL_CreateWindowAndRenderer("KEHMRA | Tab5 Simulator", crown_demo::width,
-                                    crown_demo::height, 0, &window, &renderer)) {
+    if (!SDL_CreateWindowAndRenderer(scene::title, window_width,
+                                    window_height, 0, &window, &renderer)) {
         return error("Create simulator window");
     }
     const std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window_owner(window, SDL_DestroyWindow);
     const std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer_owner(renderer, SDL_DestroyRenderer);
     SDL_SetRenderVSync(renderer, 1);
-    if (!SDL_SetRenderLogicalPresentation(renderer, crown_demo::width, crown_demo::height,
+    if (!SDL_SetRenderLogicalPresentation(renderer, scene::width, scene::height,
                                           SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
         return error("Set simulator resolution");
     }
+    const int pixel_width = scene::portrait ? scene::width : scene::height;
+    const int pixel_height = scene::portrait ? scene::height : scene::width;
     const auto texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>(
         SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING,
-                          crown_demo::height, crown_demo::width), SDL_DestroyTexture);
+                          pixel_width, pixel_height), SDL_DestroyTexture);
     const auto screen_owner = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>(
-        SDL_CreateSurface(crown_demo::height, crown_demo::width, SDL_PIXELFORMAT_RGB565), SDL_DestroySurface);
+        SDL_CreateSurface(pixel_width, pixel_height, SDL_PIXELFORMAT_RGB565), SDL_DestroySurface);
     const auto canvas_owner = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>(
-        SDL_CreateSurface(crown_demo::canvas_side, crown_demo::canvas_side, SDL_PIXELFORMAT_RGB565),
+        SDL_CreateSurface(scene::canvas_side, scene::canvas_side, SDL_PIXELFORMAT_RGB565),
         SDL_DestroySurface);
     if (!texture || !screen_owner || !canvas_owner) return error("Allocate simulator surfaces");
     screen = screen_owner.get();
     canvas = canvas_owner.get();
-    if (canvas->pitch != crown_demo::canvas_side * 2) return error("Unexpected canvas pitch");
+    if (canvas->pitch != scene::canvas_side * 2) return error("Unexpected canvas pitch");
     SdlSurface display_surface(screen), canvas_surface(canvas);
-    const crown_demo::Output output{display_surface, canvas_surface,
+    const scene::Output output{display_surface, canvas_surface,
         static_cast<uint16_t*>(canvas->pixels), present_canvas, std::malloc};
-    if (!crown_demo::start(output)) return error("Initialize crown demo");
+    if (!scene::start(output)) return error("Initialize scene");
 
     TouchInput inputs;
     std::deque<keyboard_event_t> keys;
-    const touch_t touch{crown_demo::width, crown_demo::height, &inputs.queue, read_event<touch_event_t>};
+    const touch_t touch{scene::width, scene::height, &inputs.queue, read_event<touch_event_t>};
     const keyboard_t keyboard{&keys, read_event<keyboard_event_t>};
     SDL_StartTextInput(window);
     const uint64_t start_us = SDL_GetTicksNS() / 1000;
     // Rotate the shared portrait framebuffer back to landscape around its center.
-    const SDL_FRect bounds{(crown_demo::width - crown_demo::height) / 2.0f,
-                           (crown_demo::height - crown_demo::width) / 2.0f,
-                           float(crown_demo::height), float(crown_demo::width)};
+    const SDL_FRect bounds{(scene::width - scene::height) / 2.0f,
+                           (scene::height - scene::width) / 2.0f,
+                           float(scene::height), float(scene::width)};
     bool running = true;
     int result = 0;
     while (running) {
@@ -207,10 +221,12 @@ int run()
         }
         if (!running) break;
         const uint64_t frame_us = SDL_GetTicksNS() / 1000;
-        crown_demo::render(frame_us - start_us, touch);
-        if (!SDL_UpdateTexture(texture.get(), nullptr, screen->pixels, screen->pitch)
-            || !SDL_RenderTextureRotated(renderer, texture.get(), nullptr, &bounds, -90.0, nullptr, SDL_FLIP_NONE)
-            || !SDL_RenderPresent(renderer)) {
+        scene::render(frame_us - start_us, touch);
+        const bool uploaded = SDL_UpdateTexture(texture.get(), nullptr, screen->pixels, screen->pitch);
+        const bool drawn = uploaded && (scene::portrait
+            ? SDL_RenderTexture(renderer, texture.get(), nullptr, nullptr)
+            : SDL_RenderTextureRotated(renderer, texture.get(), nullptr, &bounds, -90.0, nullptr, SDL_FLIP_NONE));
+        if (!drawn || !SDL_RenderPresent(renderer)) {
             result = error("Present simulator frame");
             break;
         }
@@ -218,7 +234,7 @@ int run()
         if (elapsed < 16667) SDL_DelayPrecise((16667 - elapsed) * 1000);
     }
     SDL_StopTextInput(window);
-    crown_demo::stop();
+    scene::stop();
     return result;
 }
 

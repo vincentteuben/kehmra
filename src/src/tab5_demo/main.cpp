@@ -2,11 +2,17 @@
 
 #include <cstdio>
 
+#ifdef KEHMRA_MATCH3
+#include "match3.h"
+namespace scene = match3;
+#else
 #include "crown_demo.h"
+namespace scene = crown_demo;
+#endif
 
 namespace {
 
-class GfxSurface : public crown_demo::Surface {
+class GfxSurface : public scene::Surface {
 public:
     explicit GfxSurface(lgfx::LovyanGFX& gfx) : gfx(gfx) {}
     void startWrite() override { gfx.startWrite(); }
@@ -30,7 +36,7 @@ void present_canvas(int x, int y)
     M5.Display.waitDMA();
 }
 
-crown_demo::Output output{display_surface, sprite_surface, nullptr, present_canvas, ps_malloc};
+scene::Output output{display_surface, sprite_surface, nullptr, present_canvas, ps_malloc};
 
 constexpr int max_touches = 5;
 struct Contact {
@@ -64,12 +70,13 @@ void poll_touch()
     active_count = 0;
     for (size_t i = 0; i < count; ++i) {
         const auto& point = points[i];
-        if (point.x < 0 || point.x >= crown_demo::height ||
-            point.y < 0 || point.y >= crown_demo::width) continue;
+        const int px = scene::portrait ? point.x : point.y;
+        const int py = scene::portrait ? point.y : scene::height - 1 - point.x;
+        if (px < 0 || px >= scene::width || py < 0 || py >= scene::height) continue;
         const uint8_t id = point.id;
         auto& contact = contacts[id];
-        const auto x = static_cast<uint16_t>(point.y);
-        const auto y = static_cast<uint16_t>(crown_demo::height - 1 - point.x);
+        const auto x = static_cast<uint16_t>(px);
+        const auto y = static_cast<uint16_t>(py);
         if (!contact.active || contact.event.x != x || contact.event.y != y) {
             contact.event = {contact.active ? TOUCH_MOVE : TOUCH_DOWN, id, x, y};
             touch_events[event_count++] = contact.event;
@@ -86,7 +93,7 @@ bool read_touch(void*, touch_event_t* event)
     return true;
 }
 
-const touch_t touch{crown_demo::width, crown_demo::height, nullptr, read_touch};
+const touch_t touch{scene::width, scene::height, nullptr, read_touch};
 uint64_t elapsed_us;
 uint32_t previous_us, fps_start_ms;
 unsigned frames;
@@ -105,11 +112,11 @@ void setup()
     M5.Display.setRotation(0);
     sprite.setColorDepth(M5.Display.getColorDepth());
     sprite.setPsram(true);
-    output.canvas_pixels = static_cast<uint16_t*>(sprite.createSprite(crown_demo::canvas_side,
-                                                                     crown_demo::canvas_side));
-    ready = output.canvas_pixels && crown_demo::start(output);
+    output.canvas_pixels = static_cast<uint16_t*>(sprite.createSprite(scene::canvas_side,
+                                                                     scene::canvas_side));
+    ready = output.canvas_pixels && scene::start(output);
     if (!ready) {
-        Serial.println("KEHMRA demo: initialization failed");
+        Serial.println("KEHMRA scene: initialization failed");
     }
     previous_us = micros();
     fps_start_ms = millis();
@@ -126,14 +133,19 @@ void loop()
     previous_us = now_us;
     elapsed_us += dt;
     poll_touch();
-    crown_demo::render(elapsed_us, touch);
+    scene::render(elapsed_us, touch);
     ++frames;
     const uint32_t now_ms = millis();
     const uint32_t duration = now_ms - fps_start_ms;
     if (duration >= 1000) {
         char report[64];
+#ifdef KEHMRA_MATCH3
+        const int length = std::snprintf(report, sizeof(report), "Match-3 FPS: %.1f\n",
+                                         frames * 1000.0 / duration);
+#else
         const int length = std::snprintf(report, sizeof(report), "Demo FPS: %.1f | pulses: %u\n",
-                                         frames * 1000.0 / duration, crown_demo::pulse_count());
+                                         frames * 1000.0 / duration, scene::pulse_count());
+#endif
         if (length > 0 && length < static_cast<int>(sizeof(report))
             && Serial.availableForWrite() >= length) {
             Serial.write(reinterpret_cast<const uint8_t*>(report), length);
