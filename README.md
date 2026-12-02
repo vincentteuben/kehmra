@@ -12,24 +12,18 @@ KEHMRA executes compact bytecode to draw vector graphics through a hardware-inde
 
 ## Features
 
-- 23 bytecode opcodes for shapes, paths, paint, and drawing state.
+- 24 bytecode opcodes for shapes, paths, text, paint, and drawing state.
 - Lines, rectangles, circles, ellipses, polygons, and quadratic and cubic curves.
 - Solid ARGB paint, alpha blending, both fill rules, framebuffer clipping, and aspect-preserving viewBox mapping.
 - Pixel-exact visual regression tests, an independent logo oracle, and SVG loader integration checks.
 
-Version **0.1.0** is a native development baseline. The SVG compiler supports a defined subset; gradients, text, animation, and arbitrary transforms are outside the current scope. See the [full documentation](src/README.md#scope) for details.
+The bytecode ABI is **v1.0**. The SVG compiler supports a defined subset, including plain text with the built-in ASCII font. See the [full documentation](src/README.md#scope) for details.
 
 ## Get started
 
 Open **`src/`** as the PlatformIO project; its configuration is **[`src/platformio.ini`](src/platformio.ini)**.
 
-```sh
-cd src
-pio run -e windows_x86
-pio test -e windows_x86
-```
-
-`windows_x86` is the default Windows target and automatically installs its MinGW/GCC toolchain through PlatformIO. No separate GCC installation or PATH changes are needed. On Linux/macOS, use `pio run -e native` and `pio test -e native` with a system GCC toolchain.
+From `src/`, build the crown animation with `pio run -e linux`, `pio run -e windows_x86`, or `pio run -e TAB5`. The desktop targets require the SDL3 development files. The [build instructions](src/README.md#quick-start-platformio--vs-code) show how to configure SDL3, start the desktop app, and run the Unity tests.
 
 With Python 3 and GCC, the same test suite can run without PlatformIO:
 
@@ -42,7 +36,7 @@ GitHub Actions runs the complete test suite on every push and pull request with 
 
 ## Render the crown
 
-From `src/`, run `python tools/render_crown.py --open`. This builds the host CLI, compiles the original `design/crown.svg`, renders it with KEHMRA at **1280×720**, and writes `src/build/crown.png` and `src/build/crown.ppm`. On Windows, `--open` displays the PNG in your image viewer. No Python image libraries are needed.
+From `src/`, run `python tools/render_crown.py --open`. This builds the host CLI, compiles the original `design/crown.svg`, renders it with KEHMRA at **1280×720**, and writes `src/build/crown.png` and `src/build/crown.ppm`. Use `--cc gcc` to build directly with an installed GCC. On Windows, `--open` displays the PNG in your image viewer.
 
 ## Documentation and design
 

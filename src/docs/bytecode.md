@@ -4,30 +4,30 @@ Raw stream, no file header/magic, no padding, 8-bit opcode followed immediately 
 
 | Hex | Instruction | Arguments | Bytes incl. opcode |
 |---|---|---|---:|
-| 00 | Clear | COLOR color | 5 |
-| 01 | SetPixel | I32 x, I32 y, COLOR | 13 |
-| 02 | DrawLine | F32 x1,y1,x2,y2 | 17 |
-| 03 | DrawRectangle | F32 x,y,w,h | 17 |
-| 04 | DrawCircle | F32 cx,cy,r | 13 |
-| 05 | DrawEllipse | F32 cx,cy,rx,ry | 17 |
-| 06 | DrawPolyline | U32 n, POINT[n] | 5+8n |
-| 07 | DrawPolygon | U32 n, POINT[n] | 5+8n |
-| 08 | DrawPath | — | 1 |
-| 09 | BeginPath | — | 1 |
-| 0A | MoveTo | F32 x,y | 9 |
-| 0B | LineTo | F32 x,y | 9 |
-| 0C | QuadraticTo | F32 cx,cy,x,y | 17 |
-| 0D | CubicTo | F32 c1x,c1y,c2x,c2y,x,y | 25 |
-| 0E | ClosePath | — | 1 |
-| 10 | SetFillColor | COLOR | 5 |
-| 11 | SetStrokeColor | COLOR | 5 |
-| 12 | SetStrokeWidth | F32 width | 5 |
-| 14 | SetFillRule | U8 (0 nonzero, 1 evenodd) | 2 |
-| 17 | SetFillEnabled | BOOL | 2 |
-| 18 | SetStrokeEnabled | BOOL | 2 |
-| 34 | SetViewBox | F32 x,y,w,h | 17 |
-| 35 | DrawString | F32 x,baseline_y,size, U32 n, UTF-8 bytes[n] | 17+n |
-| FF | EndOfStream | — | 1 |
+| `0x00` | Clear | COLOR color | 5 |
+| `0x01` | SetPixel | I32 x, I32 y, COLOR | 13 |
+| `0x02` | DrawLine | F32 x1,y1,x2,y2 | 17 |
+| `0x03` | DrawRectangle | F32 x,y,w,h | 17 |
+| `0x04` | DrawCircle | F32 cx,cy,r | 13 |
+| `0x05` | DrawEllipse | F32 cx,cy,rx,ry | 17 |
+| `0x06` | DrawPolyline | U32 n, POINT[n] | 5+8n |
+| `0x07` | DrawPolygon | U32 n, POINT[n] | 5+8n |
+| `0x08` | DrawPath | — | 1 |
+| `0x09` | BeginPath | — | 1 |
+| `0x0A` | MoveTo | F32 x,y | 9 |
+| `0x0B` | LineTo | F32 x,y | 9 |
+| `0x0C` | QuadraticTo | F32 cx,cy,x,y | 17 |
+| `0x0D` | CubicTo | F32 c1x,c1y,c2x,c2y,x,y | 25 |
+| `0x0E` | ClosePath | — | 1 |
+| `0x10` | SetFillColor | COLOR | 5 |
+| `0x11` | SetStrokeColor | COLOR | 5 |
+| `0x12` | SetStrokeWidth | F32 width | 5 |
+| `0x14` | SetFillRule | U8 (0 nonzero, 1 evenodd) | 2 |
+| `0x17` | SetFillEnabled | BOOL | 2 |
+| `0x18` | SetStrokeEnabled | BOOL | 2 |
+| `0x34` | SetViewBox | F32 x,y,w,h | 17 |
+| `0x35` | DrawString | F32 x,baseline_y,size, U32 n, UTF-8 bytes[n] | 17+n |
+| `0xFF` | EndOfStream | — | 1 |
 
 The 24 opcode values and their operand layouts are fixed for v1.0. All other
 values are reserved and return `K_ERR_OPCODE`. Existing streams keep their
@@ -72,8 +72,17 @@ as `?`. LF, CR and CRLF start a new line with a baseline step of 38/32 times
 the font size. Tabs advance four spaces. The byte count excludes any
 terminating NUL.
 
-## SVG Loader v0.1
+## SVG loader
 
-Supported: root svg with viewBox (or numeric width/height), groups, seven basic shape types, numeric or px lengths, direct/inherited fill/stroke properties, inline style for those properties, fill/stroke opacity, common named colors and #RGB/#RRGGBB/#RRGGBBAA, `none`, nonzero/evenodd. The default SVG stroke is butt/miter; since v0.1 implements round only, set `stroke-linecap="round"` and `stroke-linejoin="round"` explicitly wherever relevant. Fill-only shapes require neither. Root aspect ratio is centered meet. A viewBox is mandatory when width/height cannot be interpreted as simple lengths.
+The loader supports a root SVG with a viewBox (or numeric width and height), groups, seven basic shape types and plain text. Lengths accept numbers or px. Paint properties may be inherited or set through inline styles. The runtime implements round strokes. Set `stroke-linecap="round"` and `stroke-linejoin="round"` explicitly wherever relevant. Root aspect ratio is centered meet. A viewBox is mandatory when width and height are given in other units.
 
-Path M/L/H/V/C/S/Q/T/A/Z commands support absolute/relative values, repeated parameter sets, reflected smooth controls; elliptical arcs are approximated as cubic segments no larger than 90° in the offline compiler (not a VM arc opcode). Arc flags must be separated numeric tokens; compact concatenated flag syntax is not supported. This is a deliberately constrained XML/geometry compiler; not a complete SVG standard validator. CSS, general transforms, rounded rects, gradients, text, filters, masks, clipping paths, nested svg, markers, and group opacity are out of scope. Use normalized inputs or extend the compiler deliberately. The original black logo needs none of those extensions.
+Path M/L/H/V/C/S/Q/T/A/Z commands support absolute and relative values, repeated parameter sets, and reflected smooth controls. The loader approximates elliptical arcs with cubic segments no larger than 90°. Arc flags must be separated numeric tokens. Stylesheets, general transforms, rounded rects, gradients, filters, masks, clipping paths, nested SVGs, markers, and group opacity are out of scope.
+
+A plain `<text x="16" y="68" font-size="48" fill="#2255aa">Hello World!</text>`
+emits a `DrawString` (`0x35`) using the built-in ASCII font. `x` and `y` are
+single left-baseline coordinates defaulting to zero. `font-size` defaults to 16.
+Text inherits `font-size`, `fill` and `fill-opacity`. It accepts translation
+and positive uniform scaling via matrices. It uses the built-in font for any
+`font-family`. The loader replaces tabs and newlines with spaces and trims
+and collapses spaces unless `xml:space="preserve"` applies. Nested text elements,
+strokes, custom glyph positioning, font variants and other anchors are out of scope.

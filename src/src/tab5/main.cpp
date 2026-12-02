@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "kehmra.h"
+#include "crown_animation.h"
 #include "crown_bytecode.h"
 #include "scene_output.h"
 
@@ -61,15 +62,7 @@ void deform_crown()
     for (const size_t offset : crown_point_offsets) {
         float point[2];
         std::memcpy(point, crown_bytecode + offset, sizeof(point));
-        const float x = point[0];
-        const float y = point[1];
-
-        // Nearby points follow the same traveling waves. The SVG's
-        // 122.5-unit viewBox makes each unit about six pixels on the Tab5.
-        point[0] += 1.65f * std::sin(0.048f * y - 3.0f * phase)
-                  + 0.75f * std::sin(0.060f * x + 0.033f * y + 5.0f * phase);
-        point[1] += 1.35f * std::sin(0.050f * x + 2.0f * phase)
-                  + 0.65f * std::sin(0.045f * y - 0.025f * x - 7.0f * phase);
+        crown_animation::deform(point, phase);
         // Rotate the geometry into the portrait buffer. Horizontal spans
         // then stay contiguous in memory during both drawing and transfer.
         float rotated[2];
@@ -154,8 +147,8 @@ void loop()
         return;
     }
     last_frame_us = now_us;
-    // The integer harmonics stay continuous when the base phase wraps.
-    phase = std::fmod(phase + 0.41e-6f * frame_elapsed_us, 6.2831853f);
+    phase = std::fmod(phase + crown_animation::radians_per_second * 1e-6f * frame_elapsed_us,
+                      crown_animation::turn);
 
     deform_crown();
     const kehmra_status status = kehmra_execute(&video, animated_bytecode, sizeof(animated_bytecode));

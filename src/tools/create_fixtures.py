@@ -102,6 +102,13 @@ def fixture_opcodes(data):
     raise ValueError('invalid fixture length or END position')
 
 def check_opcode_goldens():
+    header = (ROOT / 'include/kehmra.h').read_text(encoding='utf-8').split('} kehmra_opcode;')[0]
+    public = [int(value, 16) for value in re.findall(r'\bK_[A-Z_]+\s*=\s*0x([0-9a-fA-F]+)', header)]
+    table = (ROOT / 'docs/bytecode.md').read_text(encoding='utf-8')
+    documented = [int(value, 16) for value in re.findall(r'^\| `0x([0-9A-F]{2})` \|', table, re.MULTILINE)]
+    fixed = sorted(OPCODE_GOLDENS)
+    if sorted(public) != fixed or sorted(documented) != fixed:
+        raise ValueError('Public opcode enum, bytecode reference, and pixel-exact fixtures disagree')
     for instruction,(_,name) in OPCODE_GOLDENS.items():
         data=(FIX/(name+'.bin')).read_bytes()
         if data!=CASES[name][0] or instruction not in set(fixture_opcodes(data)):

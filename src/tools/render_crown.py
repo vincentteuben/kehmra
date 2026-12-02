@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import zlib
 
 import svg_loader
@@ -28,24 +29,46 @@ def ppm_to_png(source, output):
                        + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--open', action='store_true', help='Open the PNG in the Windows image viewer')
-    args = parser.parse_args()
-    env = 'windows_x86' if os.name == 'nt' else 'native'
+def build_renderer(build, compiler):
+    windows = os.name == 'nt'
+    env = 'windows_cli' if windows else 'native'
+    extension = '.exe' if windows else ''
     pio = shutil.which('pio') or shutil.which('platformio')
     if not pio:
         penv = Path.home() / '.platformio/penv'
-        candidate = penv / ('Scripts/platformio.exe' if os.name == 'nt' else 'bin/platformio')
+        candidate = penv / ('Scripts/platformio.exe' if windows else 'bin/platformio')
         if candidate.is_file():
             pio = str(candidate)
-    if not pio:
-        parser.error('PlatformIO not found. Run this from the PlatformIO terminal in VS Code.')
-    # pio test uses the same program path; always rebuild the CLI before rendering.
-    subprocess.run([pio, 'run', '-e', env], cwd=ROOT, check=True)
-    renderer = ROOT / '.pio/build' / env / ('program.exe' if os.name == 'nt' else 'program')
+    if pio and compiler is None:
+        try:
+            subprocess.run([pio, 'run', '-e', env], cwd=ROOT, check=True)
+        except (OSError, subprocess.CalledProcessError) as exc:
+            print(f'PlatformIO build failed ({exc}); trying system GCC.', file=sys.stderr)
+        else:
+            return ROOT / '.pio/build' / env / ('program' + extension)
+
+    compiler = compiler or shutil.which('gcc')
+    if not compiler:
+        raise OSError('Install PlatformIO or put GCC on PATH. Use --cc to specify an installed GCC.')
+    renderer = build / ('crown_renderer' + extension)
+    flags = ['-std=c99', '-O2', '-ffp-contract=off', '-Iinclude']
+    if windows:
+        flags.append('-D__USE_MINGW_ANSI_STDIO=1')
+    subprocess.run([compiler, *flags, 'src/main.c', '-lm', '-o', str(renderer)], cwd=ROOT, check=True)
+    return renderer
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--open', action='store_true', help='Open the PNG in the Windows image viewer')
+    parser.add_argument('--cc', metavar='GCC', help='Use this GCC executable directly, without PlatformIO')
+    args = parser.parse_args()
     build = ROOT / 'build'
     build.mkdir(exist_ok=True)
+    try:
+        renderer = build_renderer(build, args.cc)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        parser.exit(1, f'Could not build the crown renderer: {exc}\n')
     binary, ppm, png = (build / ('crown.' + ext) for ext in ('bin', 'ppm', 'png'))
     binary.write_bytes(svg_loader.compile_svg(ROOT.parent / 'design/crown.svg'))
     subprocess.run([str(renderer), str(binary), str(ppm), '1280', '720'], cwd=ROOT, check=True)

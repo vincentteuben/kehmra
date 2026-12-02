@@ -22,6 +22,9 @@ namespace scene = type_demo;
 #elif defined(KEHMRA_TEXT_EDITOR)
 #include "text_editor.h"
 namespace scene = text_editor;
+#elif defined(KEHMRA_SIMPLE_CROWN)
+#include "crown_scene.h"
+namespace scene = crown_scene;
 #else
 #include "crown_demo.h"
 namespace scene = crown_demo;
@@ -30,7 +33,7 @@ namespace scene = crown_demo;
 
 namespace {
 
-#if defined(KEHMRA_RENDER_BENCHMARK) || defined(KEHMRA_TEXT_EDITOR)
+#if defined(KEHMRA_RENDER_BENCHMARK) || defined(KEHMRA_TEXT_EDITOR) || defined(KEHMRA_SIMPLE_CROWN)
 constexpr int canvas_width = scene::canvas_width, canvas_height = scene::canvas_height;
 constexpr bool direct_pixels = true;
 #else
@@ -263,6 +266,11 @@ int run()
         const uint64_t frame_us = SDL_GetTicksNS() / 1000;
 #ifdef KEHMRA_TEXT_EDITOR
         if (!scene::render(frame_us - start_us, touch, keyboard)) break;
+#elif defined(KEHMRA_SIMPLE_CROWN)
+        if (!scene::render(frame_us - start_us, touch)) {
+            result = 1;
+            break;
+        }
 #else
         scene::render(frame_us - start_us, touch);
 #endif

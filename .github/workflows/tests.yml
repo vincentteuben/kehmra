@@ -23,6 +23,12 @@ jobs:
           python-version: '3.12'
       - name: Install PlatformIO
         run: python -m pip install platformio==6.2.0
+      - name: Install SDL3 MinGW SDK
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'SDL3-devel-3.4.22-mingw.tar.gz'
+          Invoke-WebRequest 'https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-devel-3.4.22-mingw.tar.gz' -OutFile $archive
+          tar -xzf $archive -C $env:RUNNER_TEMP
+          "SDL3_ROOT=$(Join-Path $env:RUNNER_TEMP 'SDL3-3.4.22')" >> $env:GITHUB_ENV
       - name: Build default Windows target
         run: python -m platformio run
       - name: Run PlatformIO Unity tests on Windows
@@ -34,7 +40,15 @@ jobs:
           & $gcc --version
           python tools/run_tests.py --cc $gcc
       - name: Render crown demo at 1280x720
-        run: python tools/render_crown.py
+        run: |
+          python tools/render_crown.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $expected = (Get-FileHash build/crown.png).Hash
+          $gcc = Join-Path $env:USERPROFILE '.platformio/packages/toolchain-gccmingw32/bin/gcc.exe'
+          $env:PATH = "$(Split-Path $gcc);$env:PATH"
+          python tools/render_crown.py --cc $gcc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((Get-FileHash build/crown.png).Hash -ne $expected) { throw 'PlatformIO and direct GCC renders differ' }
       - name: Upload crown preview
         uses: actions/upload-artifact@v4
         with:

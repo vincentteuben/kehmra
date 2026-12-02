@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import subprocess
 
+from SCons.Script import COMMAND_LINE_TARGETS
+
 Import("env")
 
 
@@ -52,6 +54,7 @@ def sdl3_flags(option):
         ) from exc
 
 
-env.MergeFlags(sdl3_flags("--cflags"))
-env.MergeFlags(sdl3_flags("--libs"))
+if "__test" not in COMMAND_LINE_TARGETS:
+    env.MergeFlags(sdl3_flags("--cflags"))
+    env.MergeFlags(sdl3_flags("--libs"))
 env.AppendUnique(CXXFLAGS=["-std=gnu++11"], CFLAGS=["-std=c99"])

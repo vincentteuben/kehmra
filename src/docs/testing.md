@@ -2,7 +2,7 @@
 
 ## Execution
 
-On Windows, run `pio run -e windows_x86` and `pio test -e windows_x86`. This default environment installs its own MinGW/GCC compiler through PlatformIO. The `native` environment uses the system compiler instead, and is suitable for Linux/macOS or a Windows host where GCC is already on PATH.
+Run `pio test -e windows_x86` on Windows or `pio test -e linux` on Linux. Windows uses PlatformIO's bundled MinGW/GCC. Linux uses the system compiler. The Unity VM tests do not need SDL3. The `native` environment is also available for CLI builds and tests on hosts with GCC on PATH.
 
 The repository's `.gitattributes` marks `.bin` fixtures and `.ppm` reference images as binary so Windows checkouts preserve their exact bytes even when `core.autocrlf` is enabled. The Windows build also enables MinGW's C99 printf support for `%zu` size values.
 
@@ -16,7 +16,7 @@ The workflow runs the complete standalone suite with GCC, Clang, and Clang with 
 
 A Windows job additionally builds the default PlatformIO target, executes the Unity C tests with `pio test -e windows_x86`, and runs the standalone C suite plus SVG integration checks using the GCC executable from PlatformIO's downloaded MinGW package.
 
-The loader checks also compare nested translate/matrix transforms with independently specified coordinates, reject skew/non-uniform transforms and CSS transforms, verify that `assets/crown.bin` matches `design/crown.svg`, and render the crown at 1280×720. The Windows job additionally executes `tools/render_crown.py` end to end and uploads its PNG as the `crown-1280x720` artifact.
+The loader checks also compare nested translate/matrix transforms with independently specified coordinates, reject skew/non-uniform transforms and CSS transforms, check SVG text bytes and pixels against independent expectations, verify that `assets/crown.bin` matches `design/crown.svg`, and render the crown at 1280×720. The Windows job additionally renders the crown through both the PlatformIO and direct-GCC modes of `tools/render_crown.py` and uploads its PNG as the `crown-1280x720` artifact.
 
 These checks run after pushing to GitHub; local commits alone do not start GitHub Actions.
 
@@ -43,12 +43,13 @@ host memory for its framebuffer and reference.
 | open_fill, closed_stroke, empty, path_lifetime, end_only | Path semantics and untouched framebuffer on END |
 | logo | Original logo, 4096×4096, exact pixel match |
 
-Additional C tests cover pixel-only and span-only backends, including rectangle output with and without the bulk rectangle callback. A fractional rectangle checks alpha coverage on both axes, matching output across backends, and filtered RGB masks. Tests also cover the independent logo geometry oracle, invalid and truncated instructions, invalid numeric values, path errors, geometry limits, state reset, and every strict prefix of the 1,386-byte logo stream. Font tests check all 96 glyph slots, UTF-8 fallback, line layout, kerning, RGB subpixel masks, and malformed `DrawString` instructions. Both the opcode and `kehmra_draw_string` are checked against the same `Hello World!` reference. There are 61 C tests.
+Additional C tests cover pixel-only and span-only backends, including rectangle output with and without the bulk rectangle callback. A fractional rectangle checks alpha coverage on both axes, matching output across backends, and filtered RGB masks. Tests also cover the independent logo geometry oracle, invalid and truncated instructions, invalid numeric values, path errors, geometry limits, state reset, and every strict prefix of the 1,386-byte logo stream. Font tests check all 96 glyph slots, UTF-8 fallback, line layout, kerning, RGB subpixel masks, and malformed `DrawString` instructions. Both the opcode and `kehmra_draw_string` are checked against the same `Hello World!` reference. The 62 C tests cover all six public VM functions, including all status messages from `kehmra_error`.
 
 ## Opcode coverage
 
 The standalone suite runs `python tools/create_fixtures.py --check-opcodes`
-as part of its checks. An independent decoder checks the fixed bytes and the
+as part of its checks. It compares the public enum and documentation with the
+fixed opcode list. An independent decoder checks the fixed bytes and the
 presence of the intended instruction in each named fixture. The C tests
 render those fixtures and compare every pixel against the corresponding PPM.
 Path and paint instructions share fixtures where their effect is visible.

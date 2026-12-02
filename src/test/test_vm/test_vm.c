@@ -1,4 +1,4 @@
-/* The tests only access the public VM entry point and video callbacks. */
+/* The tests access the public VM API and video callbacks. */
 #define KEHMRA_IMPLEMENTATION
 #include "kehmra.h"
 #include "kehmra_host.h"
@@ -150,6 +150,25 @@ static void test_draw_string_opcode(void)
 }
 
 static void test_invalid_video(void){const uint8_t b[]={255};kehmra_status s=kehmra_execute(NULL,b,sizeof b);TEST_ASSERT_TRUE_MESSAGE(s.code==K_ERR_ARGUMENT,"NULL video");}
+static void test_error_messages(void)
+{
+    static const struct { kehmra_result code; const char *message; } cases[] = {
+        {K_OK, "ok"},
+        {K_ERR_ARGUMENT, "invalid argument"},
+        {K_ERR_TRUNCATED, "truncated instruction"},
+        {K_ERR_OPCODE, "unknown opcode"},
+        {K_ERR_VALUE, "invalid value"},
+        {K_ERR_PATH, "invalid path state"},
+        {K_ERR_MEMORY, "out of memory"},
+        {K_ERR_LIMIT, "geometry limit"},
+        {K_ERR_END, "missing END or trailing bytes"},
+        {(kehmra_result)255, "unknown error"}
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; ++i) {
+        const char *message = kehmra_error(cases[i].code);
+        TEST_ASSERT_TRUE_MESSAGE(message != NULL && !strcmp(message, cases[i].message), cases[i].message);
+    }
+}
 static void test_reset_between_executions(void){const unsigned char a[]={0x17,0,0xff},b[]={3,0,0,0,0,0,0,0,0,0,0,0x80,0x3f,0,0,0x80,0x3f,0xff};video_t v;TEST_ASSERT_TRUE_MESSAGE(host_open(64,64),"allocation");v=host_video();TEST_ASSERT_TRUE_MESSAGE(kehmra_execute(&v,a,sizeof a).code==K_OK,"state disable");TEST_ASSERT_TRUE_MESSAGE(kehmra_execute(&v,b,sizeof b).code==K_OK&&host.rgb[0]==0,"default fill reset");}
 static void test_all_logo_prefixes(void){char p[512];size_t n,i;unsigned char *b;video_t v;int ok=1;TEST_ASSERT_TRUE_MESSAGE(root!=NULL,"project root");location(p,sizeof p,"fixtures","logo","bin");b=host_read(p,&n);TEST_ASSERT_TRUE_MESSAGE(b!=NULL,"logo fixture");if(!host_open(64,64)){free(b);TEST_ASSERT_TRUE_MESSAGE(0,"allocation");}v=host_video();for(i=0;i<n;i++)if(kehmra_execute(&v,b,i).code==K_OK||host.out_of_bounds){ok=0;break;}free(b);TEST_ASSERT_TRUE_MESSAGE(ok,"truncated logo accepted or drew outside framebuffer");}
 typedef struct { uint32_t mask[32*32]; int different, out_of_bounds; } lcd_capture;
@@ -224,6 +243,7 @@ static void test_font_spacing(void)
 }
 
 int main(void){resolve_root();(void)UNITY_BEGIN();
+ RUN_TEST(test_error_messages);
  RUN_TEST(test_font_spacing);
  RUN_TEST(test_lcd_text);
  RUN_TEST(test_fractional_rectangle);

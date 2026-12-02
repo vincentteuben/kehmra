@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline SVG subset -> packed KEHMRA v0.1 bytecode. Python stdlib only."""
+"""Compile a subset of SVG to KEHMRA v1.0 bytecode. Python stdlib only."""
 import argparse
 import math
 import re
@@ -13,6 +13,8 @@ TOK = re.compile(NUM + r'|[A-Za-z]')
 BLACK=0xff000000
 WHITE=0xffffffff
 IDENTITY=(1.,0.,0.,1.,0.,0.)
+XML_SPACE = '{http://www.w3.org/XML/1998/namespace}space'
+DRAW_STRING = 0x35
 
 def compose(left,right):
     a,b,c,d,e,f=left;A,B,C,D,E,F=right
@@ -53,6 +55,10 @@ class Stream:
     def flag(self,op,b): self.op(op,'B',int(b))
     def points(self,op,pts):
         self.op(op,'I',len(pts)); self.data += struct.pack('<'+'ff'*len(pts),*(n for p in pts for n in p))
+    def text(self, x, baseline_y, size, text):
+        encoded = text.encode('utf-8')
+        self.op(DRAW_STRING, 'fffI', x, baseline_y, size, len(encoded))
+        self.data += encoded
 
 def numbers(s):
     values=re.findall(NUM,s)
@@ -77,6 +83,32 @@ def opacity(c,s):
     a=float(s)
     if not 0<=a<=1:raise ValueError('opacity out of range')
     return (round((c>>24)*a)<<24)|(c&0xffffff)
+
+def draw_text(st, element, style, declarations, matrix):
+    if len(element):
+        raise ValueError('only plain text content is supported in <text>')
+    if any(key in declarations for key in ('dx', 'dy', 'rotate', 'textLength', 'lengthAdjust')):
+        raise ValueError('per-glyph positioning and textLength are unsupported')
+    if style['text-anchor'] != 'start' or style['font-style'] != 'normal' or style['font-weight'] != 'normal':
+        raise ValueError('text supports start anchoring and normal font style/weight')
+    if paint(style['stroke']) is not None:
+        raise ValueError('text strokes are unsupported')
+    a, b, c, d, _, _ = matrix
+    if a <= 0 or a != d or b != 0 or c != 0:
+        raise ValueError('text supports only translation and positive uniform scaling')
+    x, y = point(matrix, length(element.get('x', '0')), length(element.get('y', '0')))
+    size = a * length(style['font-size'])
+    if not (abs(x) <= 1e8 and abs(y) <= 1e8 and 0 < size <= 1e8):
+        raise ValueError('invalid text baseline or font size')
+
+    text = re.sub(r'[\t\r\n]', ' ', element.text or '')
+    if style[XML_SPACE] != 'preserve':
+        text = re.sub(r' +', ' ', text.strip(' '))
+    fill = paint(style['fill'])
+    if text and fill is not None:
+        st.flag(0x17, True)
+        st.color(0x10, opacity(fill, style['fill-opacity']))
+        st.text(x, y, size, text)
 
 def arc(st,x,y,rx,ry,angle,large,sweep,X,Y):
     if large not in (0,1) or sweep not in (0,1):raise ValueError('invalid arc flags')
@@ -139,12 +171,14 @@ def compile_svg(source, background=WHITE):
     if len(vb)!=4 or min(vb[2:])<=0:raise ValueError('invalid viewBox')
     st=Stream();st.color(0,background);st.f(0x34,*vb)
     props={'fill':'black','stroke':'none','stroke-width':'1','fill-rule':'nonzero','fill-opacity':'1','stroke-opacity':'1','stroke-linecap':'butt','stroke-linejoin':'miter'}
+    props.update({'font-size': '16', 'font-style': 'normal', 'font-weight': 'normal',
+                  'text-anchor': 'start', XML_SPACE: 'default'})
     def walk(el, inherited,root_node=False,matrix=IDENTITY):
         tag=el.tag.split('}')[-1];a=el.attrib
         if el.tag.startswith('{') and not el.tag.startswith('{http://www.w3.org/2000/svg}'):return
         if tag in ('title','desc','metadata'):return
         if tag=='defs' and not len(el):return
-        if tag not in ('svg','g','line','rect','circle','ellipse','polyline','polygon','path'):raise ValueError('unsupported element '+tag)
+        if tag not in ('svg','g','line','rect','circle','ellipse','polyline','polygon','path','text'):raise ValueError('unsupported element '+tag)
         if tag=='svg' and not root_node:raise ValueError('nested svg unsupported')
         style=dict(inherited)
         declarations=dict(a)
@@ -165,6 +199,9 @@ def compile_svg(source, background=WHITE):
             if k in declarations:style[k]=declarations[k]
         if tag in ('svg','g'):
             for child in el:walk(child,style,matrix=matrix)
+            return
+        if tag == 'text':
+            draw_text(st, el, style, declarations, matrix)
             return
         transformed=matrix!=IDENTITY
         if transformed and tag not in ('path','circle'):raise ValueError('transforms supported only on paths and circles')

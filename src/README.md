@@ -11,24 +11,20 @@ A portable C99 2D vector graphics VM. The implementation uses one header and a g
 ## Quick start (PlatformIO / VS Code)
 
 1. Open the repository's `src` folder containing `platformio.ini` as the PlatformIO project. The repository's `design` folder contains the original SVG designs.
-2. Install PlatformIO IDE. On Windows, select the **`windows_x86`** environment (also the default); PlatformIO downloads its MinGW/GCC toolchain automatically. A separate GCC installation or PATH configuration is not needed.
-3. Use **Project Tasks → windows_x86 → General → Build** and **Advanced → Test**, or its terminal:
+2. Install PlatformIO IDE and the [SDL3 development files](#desktop-simulators-windows-and-linux) for your desktop. On Windows, PlatformIO installs MinGW/GCC automatically. On Linux, use a GCC-compatible system toolchain.
+3. Use **Project Tasks → General → Build** for your environment or build and start the crown animation from a terminal.
 
-```sh
+```powershell
 pio run -e windows_x86
-pio test -e windows_x86
+.\.pio\build\windows_x86\program.exe
 ```
-
-If VS Code still shows **Build (native)**, switch its PlatformIO environment selector to **windows_x86**, or invoke the explicit commands above. PlatformIO's `native` platform deliberately uses a system compiler; it does not install GCC.
-
-On Linux/macOS, use the `native` environment with a GCC-compatible system toolchain on PATH (`build-essential` on Ubuntu):
 
 ```sh
-pio run -e native
-pio test -e native
+pio run -e linux
+./.pio/build/linux/program
 ```
 
-PlatformIO fetches its platform, compiler (Windows target), and Unity on first use. The C engine and rendering CLI have no third-party runtime dependencies. CI builds and tests the Windows target with PlatformIO in addition to the standalone Linux GCC/Clang checks.
+Both targets display the crown on white and animate its points with traveling waves. Press Escape to close the window. `windows_x86` is the project default. Run `pio test -e windows_x86` on Windows or `pio test -e linux` on Linux for the Unity tests. The standalone rendering CLI uses `windows_cli` on Windows and `native` on Linux/macOS.
 
 ## Quick start without PlatformIO
 
@@ -49,20 +45,20 @@ From this `src` project folder:
 python tools/render_crown.py --open
 ```
 
-The helper builds the CLI with PlatformIO (`windows_x86` on Windows, `native` elsewhere), compiles `../design/crown.svg`, and renders through the actual KEHMRA VM. It writes `build/crown.bin`, `build/crown.ppm`, and `build/crown.png`. `--open` opens the PNG on Windows; omit it when running unattended. PNG export uses Python's standard library.
+The helper builds the CLI with PlatformIO (`windows_cli` on Windows, `native` elsewhere). If PlatformIO is missing or its build fails, it tries GCC on PATH. Use `--cc gcc` or `--cc "C:\path\to\gcc.exe"` to choose an installed compiler directly. It compiles `../design/crown.svg` and writes `build/crown.bin`, `build/crown.ppm`, and `build/crown.png`. `--open` opens the PNG on Windows. PNG export uses Python's standard library.
 
-To run the already compiled crown bytecode directly after `pio run -e windows_x86`:
+To render the checked-in crown bytecode directly after `pio run -e windows_cli`:
 
 ```powershell
 New-Item -ItemType Directory -Force build | Out-Null
-.\.pio\build\windows_x86\program.exe assets\crown.bin build\crown.ppm 1280 720
+.\.pio\build\windows_cli\program.exe assets\crown.bin build\crown.ppm 1280 720
 ```
 
 The committed `assets/crown.bin` corresponds to the original SVG; the loader tests check that it stays in sync. The crown's translation and uniform rotation/scale matrices are flattened into coordinates by the offline compiler. Paths and circles support `translate(...)` and similarity `matrix(...)` transforms; non-uniform scale, skew, other transform functions, and transforms on other shapes remain unsupported.
 
 ## M5Stack Tab5 firmware
 
-The `tab5` environment embeds `assets/crown.bin` in the firmware and renders it
+The `TAB5` environment (also available as `tab5`) embeds `assets/crown.bin` in the firmware and renders it
 with KEHMRA on the full 1280×720 landscape display. Smooth traveling waves
 deform the crown's path points, Bézier control points, and circle centers.
 The crown stays centered on white. USB serial at 115200 baud reports FPS
@@ -72,11 +68,11 @@ stops reading, a full transmit buffer drops reports while animation continues.
 Use pioarduino Core 6.2.0 for the pinned ESP32-P4 platform.
 
 ```sh
-pio run -e tab5
-pio run -e tab5 -t upload
+pio run -e TAB5
+pio run -e TAB5 -t upload
 ```
 
-The build produces `.pio/build/tab5/firmware.bin`. Connect the Tab5 over USB
+The build produces `.pio/build/TAB5/firmware.bin`. Connect the Tab5 over USB
 for upload.
 
 For the full-screen color demo, use `pio run -e tab5_demo -t upload`. It
@@ -106,7 +102,7 @@ pio run -e linux_sim
 ./.pio/build/linux_sim/program
 ```
 
-The simulator presents the same Tab5 demo at 1280×720. Left-click anywhere
+`windows_sim` and `linux_sim` present the colorful `tab5_demo` at 1280×720. Left-click anywhere
 to launch an energy pulse. Nearby crown points move as the wave reaches them.
 Press Escape to close the simulator. The Tab5 touchscreen triggers the same
 effect with a tap.
@@ -221,7 +217,7 @@ Create `build/` first if you have not run the standalone test runner. Render usi
 .\build\kehmra.exe build/logo.bin build/logo.ppm 4096 4096
 ```
 
-The CLI accepts `input.bin output.ppm width height`. With the PlatformIO Windows build, invoke `.pio/build/windows_x86/program.exe`; the native build uses `.pio/build/native/program`. A 1280×720 render uses the same bytecode; the viewBox is centered with preserved aspect ratio. PPM is written as binary P6 RGB888; the 4096² image is about 48 MiB before compression.
+The CLI accepts `input.bin output.ppm width height`. With the PlatformIO Windows build, invoke `.pio/build/windows_cli/program.exe`. The native build uses `.pio/build/native/program`. A 1280×720 render uses the same bytecode with a centered viewBox and preserved aspect ratio. PPM is written as binary P6 RGB888. The 4096² image is about 48 MiB before compression.
 
 ## Runtime integration
 
@@ -280,7 +276,7 @@ kehmra/
 
 The v1.0 ABI defines 24 opcodes, including `DrawString` with a built-in font.
 The SVG compiler handles line, rectangle, circle, ellipse, polyline, polygon
-and path with both fill rules. It normalizes absolute and relative
+and path with both fill rules, plus plain `<text>` using the built-in font. It normalizes absolute and relative
 M/L/H/V/C/S/Q/T/A/Z commands. The runtime supports round strokes, framebuffer
 clipping, solid ARGB paint and centered uniform viewBox mapping. The SVG
 subset is described in the [bytecode and loader reference](docs/bytecode.md).

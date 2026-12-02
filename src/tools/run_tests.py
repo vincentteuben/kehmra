@@ -12,6 +12,35 @@ def run(cmd):
     print('+',subprocess.list2cmdline([str(x) for x in cmd]),flush=True)
     subprocess.run([str(x) for x in cmd],cwd=ROOT,check=True)
 
+def svg_text_checks(renderer, folder):
+    source = folder / 'hello_world.svg'
+    source.write_text('''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 112">
+      <g transform="translate(16 8)" fill="#2255aa" font-size="24px">
+        <text transform="matrix(2 0 0 2 0 0)" x="0" y="30">  Hello\n  World! </text>
+      </g>
+    </svg>''', encoding='utf-8')
+    data = svg_loader.compile_svg(source)
+    expected = (bytes.fromhex('00 ff ff ff ff 34') + struct.pack('<4f', 0, 0, 320, 112)
+                + bytes.fromhex('17 01 10 aa 55 22 ff 35')
+                + struct.pack('<3fI', 16, 68, 48, 12) + b'Hello World!\xff')
+    assert data == expected, 'SVG text must emit the exact DrawString v1.0 wire format'
+    code = folder / 'hello_world.bin'
+    output = folder / 'hello_world.ppm'
+    code.write_bytes(data)
+    run([renderer, code, output, 320, 112])
+    assert output.read_bytes() == (ROOT / 'test/reference/hello_world.ppm').read_bytes(), 'SVG text pixel mismatch'
+
+    source.write_text('''<svg width="64" height="64" xml:space="preserve">
+      <g fill="red" fill-opacity="0.5">
+        <text fill="none">invisible</text><text> A\t&amp;\n\u00e9 </text>
+      </g>
+    </svg>''', encoding='utf-8')
+    text = ' A & \u00e9 '.encode('utf-8')
+    expected = (bytes.fromhex('00 ff ff ff ff 34') + struct.pack('<4f', 0, 0, 64, 64)
+                + bytes.fromhex('17 01 10 00 00 ff 80 35')
+                + struct.pack('<3fI', 0, 0, 16, len(text)) + text + b'\xff')
+    assert svg_loader.compile_svg(source) == expected, 'SVG text whitespace, paint, or UTF-8 byte count'
+
 def loader_checks(renderer):
     def compare_output(source,ref,folder):
         data=svg_loader.compile_svg(source);code=folder/(source.stem+'.bin');out=folder/(source.stem+'.ppm');code.write_bytes(data)
@@ -25,6 +54,8 @@ def loader_checks(renderer):
         count=1
         for source in sorted((ROOT/'test/fixtures').glob('*.svg')):
             compare_output(source,ROOT/f'test/reference/{source.stem}.ppm',d);count+=1
+        svg_text_checks(renderer, d)
+        count += 1
         # All ten path command families, relative forms, inherited styling, and arcs.
         paths=[('M8 8 L56 8 L56 56 L8 56 Z','m8 8 h48 v48 h-48 z'),
                ('M8 32 Q20 4 32 32 Q44 60 56 32','M8 32 q12 -28 24 0 t24 0'),
@@ -49,7 +80,13 @@ def loader_checks(renderer):
         run([renderer,code,out,1280,720])
         image=out.read_bytes();assert image.startswith(b'P6\n1280 720\n255\n') and len(image)==len(b'P6\n1280 720\n255\n')+1280*720*3
         assert len(set(image.split(b'\n',3)[3]))>2,'crown must include colored jewels'
-        for fragment in ('<text>unsupported</text>','<rect width="10" height="10" transform="rotate(5)"/>','<path d="M 1"/>','<path d="L 1 2"/>','<path d="M0 0 L10 10" stroke="black" stroke-linecap="square" transform="translate(1)"/>','<circle r="2" transform="matrix(2 0 0 3 0 0)"/>','<path d="M0 0L1 1" style="transform:translate(1)"/>'):
+        for fragment in ('<text><tspan>unsupported</tspan></text>',
+                         '<text text-anchor="middle">centered</text>',
+                         '<text font-size="0">zero size</text>',
+                         '<text x="1 2">per-glyph positions</text>',
+                         '<text transform="matrix(0 1 -1 0 0 0)">rotated</text>',
+                         '<text stroke="red">outlined</text>',
+                         '<rect width="10" height="10" transform="rotate(5)"/>','<path d="M 1"/>','<path d="L 1 2"/>','<path d="M0 0 L10 10" stroke="black" stroke-linecap="square" transform="translate(1)"/>','<circle r="2" transform="matrix(2 0 0 3 0 0)"/>','<path d="M0 0L1 1" style="transform:translate(1)"/>'):
             p=d/'invalid.svg';p.write_text('<svg width="64" height="64">'+fragment+'</svg>')
             try:svg_loader.compile_svg(p)
             except (ValueError,KeyError):pass
