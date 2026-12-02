@@ -84,7 +84,7 @@ precomputes animated crown poses with KEHMRA at startup, then cycles the
 colors, orbiting light trails, and side ribbons in real time. The demo logs
 its measured frame rate over USB serial at 115200 baud.
 
-### Windows simulator
+### Desktop simulators (Windows and Linux)
 
 Extract the [SDL3 MinGW development SDK](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22)
 and point `SDL3_ROOT` to the extracted folder containing `i686-w64-mingw32`.
@@ -94,6 +94,16 @@ The simulator target copies `SDL3.dll` next to the executable at build time.
 $env:SDL3_ROOT = 'C:\path\to\SDL3-3.4.22'
 pio run -e windows_sim
 .\.pio\build\windows_sim\program.exe
+```
+
+On Linux, install the SDL3 development files so `pkg-config --cflags --libs sdl3`
+succeeds, then use the corresponding `linux_*` target. If SDL3 is installed in
+a private prefix, set `SDL3_ROOT` to that prefix or add its pkg-config directory
+to `PKG_CONFIG_PATH`.
+
+```sh
+pio run -e linux_sim
+./.pio/build/linux_sim/program
 ```
 
 The simulator presents the same Tab5 demo at 1280×720. Left-click anywhere
@@ -113,7 +123,9 @@ pio run -e windows_match3
 .\.pio\build\windows_match3\program.exe
 ```
 
-The Windows build uses the same SDL3 SDK as the simulator. For the Tab5,
+On Linux, replace `windows_match3` with `linux_match3` and run
+`./.pio/build/linux_match3/program`. The Windows build uses the same SDL3 SDK
+as the simulator. For the Tab5,
 build with `pio run -e tab5_match3` or add `-t upload` to flash the game.
 
 ### Type in Color
@@ -121,7 +133,8 @@ build with `pio run -e tab5_match3` or add `-t upload` to flash the game.
 The portrait font demo includes an animated color gradient, a pangram, and
 all 96 slots from `design/kehmra-font.svg`. Build it with
 `pio run -e windows_type` and run `.pio\build\windows_type\program.exe`,
-or build the Tab5 firmware with `pio run -e tab5_type`.
+or use `linux_type` and `./.pio/build/linux_type/program` on Linux. Build the
+Tab5 firmware with `pio run -e tab5_type`.
 
 Call `kehmra_draw_string(&video, x, baseline_y, size, argb, text)` for direct
 rendering in device pixels. Bytecode programs use `DrawString` (`0x35`).
@@ -137,6 +150,8 @@ Build and run the Windows editor with the SDL3 SDK used by the simulator.
 pio run -e windows_editor
 .\.pio\build\windows_editor\program.exe
 ```
+
+On Linux, build `linux_editor` and run `./.pio/build/linux_editor/program`.
 
 The editor opens with an empty document. Place the caret with a mouse click
 or touchscreen tap. Select text by dragging with the mouse or a finger,
@@ -166,6 +181,10 @@ pio run -e windows_render_benchmark
 .\.pio\build\windows_render_benchmark\program.exe
 pio run -e tab5_render_benchmark -t upload
 ```
+
+On Linux, use `linux_render_benchmark` and run
+`./.pio/build/linux_render_benchmark/program`. The weight demo follows the
+same naming scheme: `windows_weight` or `linux_weight`.
 
 USB serial output at 115200 baud reports FPS, zoom and frame timing once per
 second. On Tab5, atlas frame time includes the wait for VSync, and DMA wait
