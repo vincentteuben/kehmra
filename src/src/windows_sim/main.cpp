@@ -7,9 +7,15 @@
 #include <map>
 #include <memory>
 
-#ifdef KEHMRA_MATCH3
+#ifdef KEHMRA_RENDER_BENCHMARK
+#include "render_benchmark.h"
+namespace scene = render_benchmark;
+#elif defined(KEHMRA_MATCH3)
 #include "match3.h"
 namespace scene = match3;
+#elif defined(KEHMRA_TYPE_DEMO)
+#include "type_demo.h"
+namespace scene = type_demo;
 #else
 #include "crown_demo.h"
 namespace scene = crown_demo;
@@ -17,6 +23,14 @@ namespace scene = crown_demo;
 #include "keyboard.h"
 
 namespace {
+
+#ifdef KEHMRA_RENDER_BENCHMARK
+constexpr int canvas_width = scene::canvas_width, canvas_height = scene::canvas_height;
+constexpr bool direct_pixels = true;
+#else
+constexpr int canvas_width = scene::canvas_side, canvas_height = scene::canvas_side;
+constexpr bool direct_pixels = scene::portrait;
+#endif
 
 class SdlSurface : public scene::Surface {
 public:
@@ -46,7 +60,7 @@ SDL_Surface* canvas;
 
 void present_canvas(int x, int y)
 {
-    const SDL_Rect destination{x, y, scene::canvas_side, scene::canvas_side};
+    const SDL_Rect destination{x, y, canvas_width, canvas_height};
     SDL_BlitSurface(canvas, nullptr, screen, &destination);
 }
 
@@ -171,25 +185,29 @@ int run()
     }
     const std::unique_ptr<SDL_Window, decltype(&SDL_DestroyWindow)> window_owner(window, SDL_DestroyWindow);
     const std::unique_ptr<SDL_Renderer, decltype(&SDL_DestroyRenderer)> renderer_owner(renderer, SDL_DestroyRenderer);
+#ifdef KEHMRA_RENDER_BENCHMARK
+    SDL_SetRenderVSync(renderer, 0);
+#else
     SDL_SetRenderVSync(renderer, 1);
+#endif
     if (!SDL_SetRenderLogicalPresentation(renderer, scene::width, scene::height,
                                           SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
         return error("Set simulator resolution");
     }
-    const int pixel_width = scene::portrait ? scene::width : scene::height;
-    const int pixel_height = scene::portrait ? scene::height : scene::width;
+    const int pixel_width = direct_pixels ? scene::width : scene::height;
+    const int pixel_height = direct_pixels ? scene::height : scene::width;
     const auto texture = std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)>(
         SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING,
                           pixel_width, pixel_height), SDL_DestroyTexture);
     const auto screen_owner = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>(
         SDL_CreateSurface(pixel_width, pixel_height, SDL_PIXELFORMAT_RGB565), SDL_DestroySurface);
     const auto canvas_owner = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>(
-        SDL_CreateSurface(scene::canvas_side, scene::canvas_side, SDL_PIXELFORMAT_RGB565),
+        SDL_CreateSurface(canvas_width, canvas_height, SDL_PIXELFORMAT_RGB565),
         SDL_DestroySurface);
     if (!texture || !screen_owner || !canvas_owner) return error("Allocate simulator surfaces");
     screen = screen_owner.get();
     canvas = canvas_owner.get();
-    if (canvas->pitch != scene::canvas_side * 2) return error("Unexpected canvas pitch");
+    if (canvas->pitch != canvas_width * 2) return error("Unexpected canvas pitch");
     SdlSurface display_surface(screen), canvas_surface(canvas);
     const scene::Output output{display_surface, canvas_surface,
         static_cast<uint16_t*>(canvas->pixels), present_canvas, std::malloc};
@@ -223,15 +241,23 @@ int run()
         const uint64_t frame_us = SDL_GetTicksNS() / 1000;
         scene::render(frame_us - start_us, touch);
         const bool uploaded = SDL_UpdateTexture(texture.get(), nullptr, screen->pixels, screen->pitch);
-        const bool drawn = uploaded && (scene::portrait
+        const bool drawn = uploaded && (direct_pixels
             ? SDL_RenderTexture(renderer, texture.get(), nullptr, nullptr)
             : SDL_RenderTextureRotated(renderer, texture.get(), nullptr, &bounds, -90.0, nullptr, SDL_FLIP_NONE));
         if (!drawn || !SDL_RenderPresent(renderer)) {
             result = error("Present simulator frame");
             break;
         }
+#ifdef KEHMRA_RENDER_BENCHMARK
+        char report[160];
+        if (scene::read_report(report, sizeof(report)) > 0) {
+            std::fputs(report, stdout);
+            std::fflush(stdout);
+        }
+#else
         const uint64_t elapsed = SDL_GetTicksNS() / 1000 - frame_us;
         if (elapsed < 16667) SDL_DelayPrecise((16667 - elapsed) * 1000);
+#endif
     }
     SDL_StopTextInput(window);
     scene::stop();

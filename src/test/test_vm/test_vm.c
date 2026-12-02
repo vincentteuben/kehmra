@@ -37,7 +37,7 @@ static void golden(const char *name,unsigned w,unsigned h,int pixel_only){char p
  TEST_ASSERT_TRUE_MESSAGE(root!=NULL,"run from project root or PlatformIO build directory");
  location(p,sizeof p,"fixtures",name,"bin");code=host_read(p,&len);TEST_ASSERT_TRUE_MESSAGE(code!=NULL,"missing .bin fixture");
  if(!host_open((uint16_t)w,(uint16_t)h)){free(code);TEST_ASSERT_TRUE_MESSAGE(0,"framebuffer allocation failed");}
- v=host_video();if(pixel_only)v.fill_span=NULL;t=clock();s=kehmra_execute(&v,code,len);elapsed=1000.0*(clock()-t)/CLOCKS_PER_SEC;free(code);
+ v=host_video();if(pixel_only){v.fill_span=NULL;v.fill_rect=NULL;}t=clock();s=kehmra_execute(&v,code,len);elapsed=1000.0*(clock()-t)/CLOCKS_PER_SEC;free(code);
  snprintf(msg,sizeof msg,"%s at byte %zu",kehmra_error(s.code),s.offset);TEST_ASSERT_TRUE_MESSAGE(s.code==K_OK,msg);TEST_ASSERT_TRUE_MESSAGE(!host.out_of_bounds,"video callback out of bounds");
  location(p,sizeof p,"reference",name,"ppm");ref=host_read(p,&n);TEST_ASSERT_TRUE_MESSAGE(ref!=NULL,"missing reference PPM");
  hs=snprintf(header,sizeof header,"P6\n%u %u\n255\n",w,h);offset=(size_t)hs;
@@ -50,6 +50,32 @@ static void golden(const char *name,unsigned w,unsigned h,int pixel_only){char p
 }
 #define CASE(name) static void test_##name(void){golden(#name,64,64,0);}
 CASE(clear) CASE(pixel) CASE(line) CASE(line_diagonal) CASE(rectangle) CASE(circle) CASE(ellipse) CASE(polyline) CASE(polygon) CASE(concave) CASE(quadratic) CASE(cubic) CASE(filled_path) CASE(evenodd) CASE(nonzero) CASE(nonzero_hole) CASE(clipping) CASE(viewbox) CASE(state) CASE(alpha) CASE(open_fill) CASE(closed_stroke) CASE(empty) CASE(path_lifetime)
+CASE(draw_string) CASE(draw_string_viewbox)
+CASE(end_only) CASE(sample_edges)
+static void test_hello_world_opcode(void) { golden("hello_world", 320, 112, 0); }
+static void test_hello_world_api(void)
+{
+    unsigned char *ref;
+    size_t size;
+    char filename[512];
+    static const char header[] = "P6\n320 112\n255\n";
+    const size_t header_size = sizeof header - 1;
+    const size_t pixels_size = 320u * 112u * 3u;
+    TEST_ASSERT_TRUE_MESSAGE(root != NULL && host_open(320, 112), "Hello World! framebuffer");
+    video_t video = host_video();
+    const kehmra_status status = kehmra_draw_string(&video, 16, 68, 48, 0xff2255aau, "Hello World!");
+    TEST_ASSERT_TRUE_MESSAGE(status.code == K_OK && status.offset == 12 && !host.out_of_bounds,
+                             "Hello World! direct draw failed");
+    location(filename, sizeof filename, "reference", "hello_world", "ppm");
+    ref = host_read(filename, &size);
+    TEST_ASSERT_TRUE_MESSAGE(ref != NULL, "missing Hello World! reference");
+    const int valid = size == header_size + pixels_size && !memcmp(ref, header, header_size);
+    const int matches = valid && !memcmp(ref + header_size, host.rgb, pixels_size);
+    if (valid && !matches) report_diff("hello_world_api", ref + header_size, 320, 112);
+    free(ref);
+    TEST_ASSERT_TRUE_MESSAGE(matches, "Hello World! direct draw differs from the reference");
+}
+static void test_draw_string_pixel_backend(void) { golden("draw_string_viewbox", 64, 64, 1); }
 static void test_logo_4096(void){golden("logo",4096,4096,0);}
 /* Independent Cairo oracle: NOT the exact regression golden. Rasterizer edge rules differ. */
 static void test_logo_independent_oracle(void){char p[512];size_t n=0,len=0,i,wrong=0,inter=0,uni=0;unsigned char *b,*ref;const size_t pixels=4096u*4096u;const char *header="P6\n4096 4096\n255\n";size_t off=strlen(header);video_t v;kehmra_status st;
@@ -60,6 +86,7 @@ static void test_logo_independent_oracle(void){char p[512];size_t n=0,len=0,i,wr
  TEST_ASSERT_TRUE_MESSAGE(wrong<=2000&&uni>0&&(double)inter/uni>=0.9995,"independent logo geometric comparison failed");
 }
 static void test_pixel_backend(void){golden("filled_path",64,64,1);}
+static void test_rectangle_pixel_backend(void){golden("rectangle",64,64,1);}
 static void test_span_only_backend(void){unsigned char data[]={1,1,0,0,0,2,0,0,0,0,0,0,255,255};video_t v;kehmra_status s;TEST_ASSERT_TRUE_MESSAGE(host_open(64,64),"allocation");v=host_video();v.set_pixel=NULL;s=kehmra_execute(&v,data,sizeof data);TEST_ASSERT_TRUE_MESSAGE(s.code==K_OK&&host.span_calls==1&&host.rgb[3*(2*64+1)]==0&&!host.out_of_bounds,"span-only SetPixel");}
 static int expect(const unsigned char *data,size_t n,kehmra_result code,size_t offset){video_t v=host_video();kehmra_status s=kehmra_execute(&v,data,n);return s.code==code&&s.offset==offset&&!host.out_of_bounds;}
 #define ERROR_CASE(name, code, offset, ...) static void test_##name(void){const unsigned char data[]={__VA_ARGS__};TEST_ASSERT_TRUE_MESSAGE(host_open(64,64),"allocation");TEST_ASSERT_TRUE_MESSAGE(expect(data,sizeof data,code,offset),#name);}
@@ -78,8 +105,56 @@ ERROR_CASE(negative_width,K_ERR_VALUE,0,0x12,0,0,0x80,0xbf,0xff)
 ERROR_CASE(invalid_viewbox,K_ERR_VALUE,0,0x34,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0x80,0x3f,0xff)
 ERROR_CASE(geometry_limit,K_ERR_LIMIT,0,0x07,0xff,0xff,0xff,0xff,0xff)
 ERROR_CASE(negative_radius,K_ERR_VALUE,0,0x04,0,0,0,0,0,0,0,0,0,0,0x80,0xbf,0xff)
+ERROR_CASE(truncated_string,K_ERR_TRUNCATED,0,0x35,0,0,0,0,0,0,0,0,0,0,0,0x42,2,0,0,0,'A')
+ERROR_CASE(invalid_string_size,K_ERR_VALUE,0,0x35,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0xff)
+
+static void test_font_glyphs(void)
+{
+    unsigned code;
+    video_t v;
+    TEST_ASSERT_TRUE_MESSAGE(host_open(64,64), "allocation");
+    v = host_video();
+    v.clear = NULL;
+    v.set_pixel = NULL;
+    for (code = 0x20; code <= 0x7f; ++code) {
+        const char text[] = {(char)code, '\0'};
+        host.span_calls = 0;
+        TEST_ASSERT_TRUE_MESSAGE(kehmra_draw_string(&v, 3, 32, 32, 0xff2456abu, text).code == K_OK,
+                                 "glyph draw failed");
+        TEST_ASSERT_TRUE_MESSAGE((host.span_calls != 0) == (code > 0x20 && code < 0x7f),
+                                 "missing glyph or blank slot drew ink");
+    }
+    TEST_ASSERT_TRUE_MESSAGE(!host.out_of_bounds, "glyph escaped clipping");
+}
+
+static void test_draw_string_opcode(void)
+{
+    const uint8_t bytes[] = {
+        K_FILL_COLOR, 0x12, 0x34, 0x56, 0xff,
+        K_DRAW_STRING, 0,0,0x80,0x40, 0,0,0xc0,0x41, 0,0,0x80,0x41,
+        7,0,0,0, 'O', '\r', '\n', '\t', 0xc3, 0xa9, 'A',
+        K_END
+    };
+    unsigned char reference[64 * 64 * 3];
+    video_t v;
+    TEST_ASSERT_TRUE_MESSAGE(host_open(64,64), "allocation");
+    v = host_video();
+    TEST_ASSERT_TRUE_MESSAGE(kehmra_draw_string(&v, 4, 24, 16, 0xff563412u, "O\n    ?A").code == K_OK,
+                             "reference text");
+    TEST_ASSERT_TRUE_MESSAGE(host.span_calls != 0, "reference had no ink");
+    memcpy(reference, host.rgb, sizeof reference);
+    host_clear(0xffffffffu);
+    TEST_ASSERT_TRUE_MESSAGE(expect(bytes, sizeof bytes, K_OK, sizeof bytes), "DrawString rejected");
+    TEST_ASSERT_TRUE_MESSAGE(!memcmp(reference, host.rgb, sizeof reference),
+                             "DrawString disagrees with API or UTF-8/line layout");
+}
+
 static void test_invalid_video(void){const uint8_t b[]={255};kehmra_status s=kehmra_execute(NULL,b,sizeof b);TEST_ASSERT_TRUE_MESSAGE(s.code==K_ERR_ARGUMENT,"NULL video");}
 static void test_reset_between_executions(void){const unsigned char a[]={0x17,0,0xff},b[]={3,0,0,0,0,0,0,0,0,0,0,0x80,0x3f,0,0,0x80,0x3f,0xff};video_t v;TEST_ASSERT_TRUE_MESSAGE(host_open(64,64),"allocation");v=host_video();TEST_ASSERT_TRUE_MESSAGE(kehmra_execute(&v,a,sizeof a).code==K_OK,"state disable");TEST_ASSERT_TRUE_MESSAGE(kehmra_execute(&v,b,sizeof b).code==K_OK&&host.rgb[0]==0,"default fill reset");}
 static void test_all_logo_prefixes(void){char p[512];size_t n,i;unsigned char *b;video_t v;int ok=1;TEST_ASSERT_TRUE_MESSAGE(root!=NULL,"project root");location(p,sizeof p,"fixtures","logo","bin");b=host_read(p,&n);TEST_ASSERT_TRUE_MESSAGE(b!=NULL,"logo fixture");if(!host_open(64,64)){free(b);TEST_ASSERT_TRUE_MESSAGE(0,"allocation");}v=host_video();for(i=0;i<n;i++)if(kehmra_execute(&v,b,i).code==K_OK||host.out_of_bounds){ok=0;break;}free(b);TEST_ASSERT_TRUE_MESSAGE(ok,"truncated logo accepted or drew outside framebuffer");}
 int main(void){resolve_root();(void)UNITY_BEGIN();
+ RUN_TEST(test_end_only);RUN_TEST(test_sample_edges);RUN_TEST(test_hello_world_opcode);RUN_TEST(test_hello_world_api);
+ RUN_TEST(test_rectangle_pixel_backend);
+ RUN_TEST(test_draw_string);RUN_TEST(test_draw_string_viewbox);RUN_TEST(test_draw_string_pixel_backend);
+ RUN_TEST(test_font_glyphs);RUN_TEST(test_draw_string_opcode);RUN_TEST(test_truncated_string);RUN_TEST(test_invalid_string_size);
  RUN_TEST(test_clear);RUN_TEST(test_pixel);RUN_TEST(test_line);RUN_TEST(test_line_diagonal);RUN_TEST(test_rectangle);RUN_TEST(test_circle);RUN_TEST(test_ellipse);RUN_TEST(test_polyline);RUN_TEST(test_polygon);RUN_TEST(test_concave);RUN_TEST(test_quadratic);RUN_TEST(test_cubic);RUN_TEST(test_filled_path);RUN_TEST(test_evenodd);RUN_TEST(test_nonzero);RUN_TEST(test_nonzero_hole);RUN_TEST(test_clipping);RUN_TEST(test_viewbox);RUN_TEST(test_state);RUN_TEST(test_alpha);RUN_TEST(test_open_fill);RUN_TEST(test_closed_stroke);RUN_TEST(test_empty);RUN_TEST(test_path_lifetime);RUN_TEST(test_logo_4096);RUN_TEST(test_logo_independent_oracle);RUN_TEST(test_pixel_backend);RUN_TEST(test_span_only_backend);RUN_TEST(test_unknown_opcode);RUN_TEST(test_truncated);RUN_TEST(test_truncated_poly);RUN_TEST(test_missing_end);RUN_TEST(test_trailing_data);RUN_TEST(test_invalid_bool);RUN_TEST(test_invalid_rule);RUN_TEST(test_invalid_path);RUN_TEST(test_close_without_move);RUN_TEST(test_nan);RUN_TEST(test_infinity);RUN_TEST(test_negative_width);RUN_TEST(test_invalid_viewbox);RUN_TEST(test_geometry_limit);RUN_TEST(test_negative_radius);RUN_TEST(test_invalid_video);RUN_TEST(test_reset_between_executions);RUN_TEST(test_all_logo_prefixes);return UNITY_END();}

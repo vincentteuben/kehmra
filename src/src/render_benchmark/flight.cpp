@@ -1,0 +1,304 @@
+#include "render_benchmark.h"
+#include "kehmra.h"
+#include "kehmra_profile.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <iterator>
+#include <vector>
+
+namespace render_benchmark {
+namespace {
+
+struct Panel {
+    float x, y, width, height;
+    const uint8_t* bytes;
+    size_t size;
+};
+#include "benchmark_scene.h"
+
+struct Camera { float x, y, span; };
+constexpr Camera stops[] = {
+    {545, 300, 500}, {1212, 340, 480}, {1968, 278, 556},
+    {2010, 996, 410}, {1195, 959, 529}, {520, 1008, 460}
+};
+constexpr size_t stop_count = sizeof(stops) / sizeof(stops[0]);
+constexpr uint64_t leg_us = 6800000;
+constexpr float turn = 6.283185307f;
+constexpr int view_y = 100;
+constexpr int stats_y = 631;
+constexpr uint32_t ink = 0xffe6eeff;
+constexpr uint32_t muted = 0xff99aacb;
+constexpr uint32_t accent = 0xff86e7d2;
+using Clock = std::chrono::steady_clock;
+
+struct Measurements {
+    double vm = 0, copy = 0, peak = 0;
+    unsigned frames = 0;
+};
+const Output* output;
+const video_t* raster_target;
+void (*flush_raster)();
+void (*sync_display)();
+std::vector<uint8_t> program;
+Measurements sample;
+double copy_time;
+uint64_t sample_start;
+bool failed, report_pending;
+char last_report[160];
+
+Camera camera_at(uint64_t time_us)
+{
+    const uint64_t loop_time = time_us % (leg_us * stop_count);
+    const size_t leg = loop_time / leg_us;
+    const float t = float(loop_time % leg_us) / leg_us;
+    const float progress = t * t * t * (10 + t * (-15 + t * 6));
+    const float phase = turn * float(loop_time) / (leg_us * stop_count);
+    const float sweep = std::sin(turn * 0.5f * t);
+    const Camera a = stops[leg], b = stops[(leg + 1) % stop_count];
+    return {
+        a.x + (b.x - a.x) * progress + 30 * std::sin(phase * 5),
+        a.y + (b.y - a.y) * progress + 23 * std::sin(phase * 4 + 0.6f),
+        a.span + (b.span - a.span) * progress + 106 * sweep * sweep
+            + 22 * std::sin(phase * 3)
+    };
+}
+
+uint16_t rgb565(uint32_t rgb)
+{
+    return ((rgb & 0xf80000u) >> 8) | ((rgb & 0xfc00u) >> 5) | ((rgb & 0xf8u) >> 3);
+}
+
+void clear(uint32_t color)
+{
+    std::fill_n(output->canvas_pixels, canvas_width * canvas_height, rgb565(color));
+}
+
+void span(uint16_t x, uint16_t y, uint16_t count, uint32_t color)
+{
+    std::fill_n(output->canvas_pixels + y * canvas_width + x, count, rgb565(color));
+}
+
+void rectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint32_t color)
+{
+    const uint16_t pixel = rgb565(color);
+    uint16_t* row = output->canvas_pixels + y * canvas_width + x;
+    for (unsigned line = 0; line < h; ++line, row += canvas_width) {
+        std::fill_n(row, w, pixel);
+    }
+}
+
+void hud_span(uint16_t x, uint16_t y, uint16_t count, uint32_t color)
+{
+    output->display.drawFastHLine(x, y, count, color & 0x00ffffffu);
+}
+
+const video_t viewport{canvas_width, canvas_height, clear, nullptr, span, rectangle};
+const video_t hud{width, height, nullptr, nullptr, hud_span, nullptr};
+
+void text(int x, int baseline, int size, uint32_t color, const char* value)
+{
+    kehmra_draw_string(&hud, x, baseline, size, color, value);
+}
+
+void word(size_t offset, float number)
+{
+    uint32_t packed;
+    std::memcpy(&packed, &number, sizeof(packed));
+    for (unsigned i = 0; i < 4; ++i) {
+        program[offset + i] = static_cast<uint8_t>(packed >> (8 * i));
+    }
+}
+
+unsigned submit(Camera camera)
+{
+    camera.span = std::max(320.0f, camera.span);
+    const float w = camera.span * canvas_width / canvas_height;
+    const float left = camera.x - w / 2, top = camera.y - camera.span / 2;
+    program.assign(std::begin(benchmark_prefix), std::end(benchmark_prefix));
+    // ViewBox follows the five-byte Clear command.
+    word(6, left);
+    word(10, top);
+    word(14, w);
+    word(18, camera.span);
+    unsigned visible = 0;
+    for (const auto& panel : benchmark_panels) {
+        if (panel.x >= left + w || panel.x + panel.width <= left ||
+            panel.y >= top + camera.span || panel.y + panel.height <= top) continue;
+        program.insert(program.end(), panel.bytes, panel.bytes + panel.size);
+        ++visible;
+    }
+    program.push_back(K_END);
+    return visible;
+}
+
+void draw_stats(double fps, double vm, double copy, unsigned panels, float zoom)
+{
+    if (sync_display) sync_display();
+    auto& screen = output->display;
+    screen.startWrite();
+    screen.fillRect(0, view_y + canvas_height, width, height - view_y - canvas_height, 0x121c32);
+    struct Metric { const char* label; double value; const char* format; uint32_t color; };
+    const Metric metrics[] = {
+        {"FRAMES / SEC", fps, "%.1f", 0xff86e7d2},
+        {"KEHMRA", vm, "%.2f ms", 0xffb7adff},
+        {"FRAME COPY", copy, "%.2f ms", 0xffffb685},
+    };
+    char value[48];
+    for (int i = 0; i < 3; ++i) {
+        const int x = 26 + i * 292;
+        text(x, stats_y + 17, 26, muted, metrics[i].label);
+        std::snprintf(value, sizeof(value), metrics[i].format, metrics[i].value);
+        text(x, stats_y + 61, 48, metrics[i].color, value);
+    }
+    screen.drawFastVLine(901, stats_y + 2, 68, 0x394765);
+    std::snprintf(value, sizeof(value), "Zoom %.2fx  /  %u panels", zoom, panels);
+    text(928, stats_y + 34, 33, ink, value);
+    text(928, stats_y + 63, 24, muted, "1280 x 512  /  no frame cache");
+    screen.endWrite();
+}
+
+double ms(Clock::duration duration)
+{
+    return std::chrono::duration<double, std::milli>(duration).count();
+}
+
+} // namespace
+
+void set_raster_target(const video_t& video, void (*flush)(), void (*sync)())
+{
+    raster_target = &video;
+    flush_raster = flush;
+    sync_display = sync;
+}
+
+void record_copy_time(double milliseconds)
+{
+    copy_time = milliseconds;
+}
+
+bool start(const Output& target)
+{
+    if (!target.canvas_pixels) return false;
+    output = &target;
+    failed = report_pending = false;
+    sample = {};
+    sample_start = 0;
+    size_t capacity = sizeof(benchmark_prefix) + 1;
+    for (const auto& panel : benchmark_panels) capacity += panel.size;
+    program.reserve(capacity);
+    auto& screen = output->display;
+    screen.startWrite();
+    screen.fillRect(0, 0, width, height, 0x0d1528);
+    screen.fillRect(0, 0, width, view_y - 1, 0x121c32);
+    screen.drawFastHLine(0, view_y - 1, width, 0x394765);
+    text(24, 72, 81, ink, "Render Flight");
+    text(812, 47, 31, accent, "KEHMRA / LIVE BENCHMARK");
+    text(812, 76, 26, muted, "Vector text and logos");
+    screen.endWrite();
+    draw_stats(0, 0, 0, 0, 1);
+    return true;
+}
+
+void render(uint64_t time_us, const touch_t& touch)
+{
+    touch_event_t ignored;
+    while (touch.read_event(touch.context, &ignored)) {}
+    if (failed) return;
+    const Camera camera = camera_at(time_us);
+    const unsigned panels = submit(camera);
+    const auto t0 = Clock::now();
+    const auto status = kehmra_execute(raster_target ? raster_target : &viewport,
+                                       program.data(), program.size());
+    if (status.code == K_OK && flush_raster) flush_raster();
+    const auto t1 = Clock::now();
+    if (status.code != K_OK) {
+        failed = report_pending = true;
+        std::snprintf(last_report, sizeof(last_report), "KEHMRA: %s at byte %zu\n",
+                      kehmra_error(status.code), status.offset);
+        return;
+    }
+    copy_time = -1;
+    output->present_canvas(0, view_y);
+    const auto t2 = Clock::now();
+
+    const double vm = ms(t1 - t0);
+    sample.vm += vm;
+    sample.copy += copy_time >= 0 ? copy_time : ms(t2 - t1);
+    sample.peak = std::max(sample.peak, vm);
+    ++sample.frames;
+    if (time_us - sample_start < 1000000) return;
+
+    const double fps = sample.frames * 1000000.0 / (time_us - sample_start);
+    const double average_vm = sample.vm / sample.frames;
+    const double average_copy = sample.copy / sample.frames;
+    const float zoom = canvas_height / camera.span;
+    draw_stats(fps, average_vm, average_copy, panels, zoom);
+    std::snprintf(last_report, sizeof(last_report),
+                  "Render Flight: %.1f FPS | VM %.2f ms (peak %.2f) | copy %.2f ms | %.2fx | %u panels\n",
+                  fps, average_vm, sample.peak, average_copy, zoom, panels);
+    report_pending = true;
+    sample = {};
+    sample_start = time_us;
+}
+
+int read_report(char* buffer, size_t capacity)
+{
+    if (!report_pending) return 0;
+    report_pending = false;
+    return std::snprintf(buffer, capacity, "%s", last_report);
+}
+
+#ifdef KEHMRA_PROFILE
+bool run_profile(void (*write)(const char*))
+{
+    const auto& video = raster_target ? *raster_target : viewport;
+    constexpr unsigned frames = 48;
+    char line[96];
+    for (bool coverage : {false, true}) {
+        write(coverage ? "PROFILE Opcode stress (48 frames)\n" : "PROFILE Render Flight (48 frames)\n");
+        if (sync_display) sync_display();
+        reset_profile();
+        const auto begin = Clock::now();
+        for (unsigned i = 0; i < frames; ++i) {
+            if (coverage) {
+                program.assign(std::begin(benchmark_stress), std::end(benchmark_stress));
+                word(6, float(int(i % 9) - 4) * .75f);
+            } else {
+                submit(camera_at(i * (leg_us * stop_count / frames)));
+            }
+            const auto status = kehmra_execute(&video, program.data(), program.size());
+            if (status.code != K_OK) {
+                std::snprintf(line, sizeof(line), "PROFILE error at byte %zu: %s\n",
+                              status.offset, kehmra_error(status.code));
+                write(line);
+                return false;
+            }
+            if (flush_raster) flush_raster();
+            if (output->present_canvas) {
+                KP_BEGIN(present);
+                output->present_canvas(0, view_y);
+                KP_END(present);
+            }
+        }
+        if (sync_display) sync_display();
+        const double elapsed = ms(Clock::now() - begin);
+        std::snprintf(line, sizeof(line), "Wall %.2f ms/frame | %.2f FPS\n", elapsed / frames, frames * 1000 / elapsed);
+        write(line);
+        print_profile(frames, write);
+    }
+    write("PROFILE done\n");
+    return true;
+}
+#endif
+
+void stop()
+{
+    program.clear();
+    output = nullptr;
+}
+
+} // namespace render_benchmark

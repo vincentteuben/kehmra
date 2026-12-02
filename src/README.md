@@ -1,10 +1,10 @@
 # KEHMRA · 2D Graphics Virtual Machine
 
-**Version 0.1.0 — native development baseline**
+**Bytecode ABI v1.0**
 
 [![Tests](https://github.com/vincentteuben/kehmra/actions/workflows/tests.yml/badge.svg)](https://github.com/vincentteuben/kehmra/actions/workflows/tests.yml)
 
-A portable, C99, single-header 2D vector graphics VM. SVG is one input language, not the runtime's architecture. Bytecode is the functional interface; pixel-exact PPMs are the visual regression contract.
+A portable C99 2D vector graphics VM. The implementation uses one header and a generated font table. SVG is one input language. Bytecode is the functional interface, and pixel-exact PPMs are the visual regression contract.
 
 ![Original KEHMRA logo rendered by the VM](assets/kehmra_preview.png)
 
@@ -116,6 +116,46 @@ pio run -e windows_match3
 The Windows build uses the same SDL3 SDK as the simulator. For the Tab5,
 build with `pio run -e tab5_match3` or add `-t upload` to flash the game.
 
+### Type in Color
+
+The portrait font demo includes an animated color gradient, a pangram, and
+all 96 slots from `design/kehmra-font.svg`. Build it with
+`pio run -e windows_type` and run `.pio\build\windows_type\program.exe`,
+or build the Tab5 firmware with `pio run -e tab5_type`.
+
+Call `kehmra_draw_string(&video, x, baseline_y, size, argb, text)` for direct
+rendering in device pixels. Bytecode programs use `DrawString` (`0x35`).
+The built-in font covers ASCII 0x20 through 0x7F and uses `?` for unsupported
+characters. Run `python tools/extract_font.py` from the PlatformIO project root
+to regenerate the font table after editing the atlas.
+
+### Render Flight
+
+The landscape benchmark flies across six colorful panels of vector text
+and logos. It draws each visible panel from bytecode on every frame, with
+no rendered frames or glyph textures cached. The 1280×512 viewport leaves
+room for frame rate, KEHMRA render time, and frame copy time.
+
+```powershell
+pio run -e windows_render_benchmark
+.\.pio\build\windows_render_benchmark\program.exe
+pio run -e tab5_render_benchmark -t upload
+```
+
+The console or USB serial output at 115200 baud reports averages, peak VM
+time, zoom, and the number of submitted panels once per second. VM time
+includes rasterization and writing the RGB565 buffer. On the Tab5, the raster
+adapter assembles blocks of scanlines in internal RAM and transfers them to
+PSRAM with AXI GDMA. A solid full-frame clear can be handled by the PPA.
+The ESP32-P4 pixel processor rotates and transfers the frame into the native
+display buffer while the CPU uses a second buffer for the next frame.
+Copy time measures that transfer's latency, which overlaps VM time.
+Windows copy time measures the SDL surface blit. Its FPS also includes
+texture upload and presentation.
+
+The [performance report](docs/performance.md) includes native and Tab5
+profiling commands, function timings, and measurements of hardware fills.
+
 ## Render the original logo
 
 The binary is already included; to compile the original SVG yourself:
@@ -137,7 +177,7 @@ The CLI accepts `input.bin output.ppm width height`. With the PlatformIO Windows
 
 ## Runtime integration
 
-Put `include/kehmra.h` and `include/video.h` in your include path. In **exactly one** C translation unit:
+Put `include/kehmra.h`, `include/video.h`, and `include/kehmra_font_data.h` in your include path. In **exactly one** C translation unit:
 
 ```c
 #define KEHMRA_IMPLEMENTATION
@@ -169,7 +209,8 @@ kehmra/
 ├── KEHMRA.md                  architecture and design choices
 ├── include/
 │   ├── video.h                hardware-independent video contract
-│   ├── kehmra.h               VM + GfxLib, single-header runtime
+│   ├── kehmra.h               Vector VM and drawing API
+│   ├── kehmra_font_data.h     Generated ASCII outline font
 │   └── kehmra_host.h          native framebuffer / PPM adapter
 ├── src/main.c                 native rendering CLI
 ├── assets/
@@ -189,6 +230,11 @@ kehmra/
 
 ## Scope
 
-All 23 defined v0.1 opcodes are implemented. The current SVG subset covers seven shapes (line, rect, circle, ellipse, polyline, polygon, path), compound paths and both fill rules; the loader normalizes M/L/H/V/C/S/Q/T/A/Z, relative and absolute forms. It is not a full SVG 2 renderer. No gradients, text, animations, arbitrary transforms, antialiasing, clipping paths, masks, CSS, or configurable stroke caps/joins yet. The runtime has round strokes, framebuffer clipping, solid ARGB paint and centered uniform viewBox mapping. The offline loader rejects many unsupported visual features instead of silently approximating them.
+The v1.0 ABI defines 24 opcodes, including `DrawString` with a built-in font.
+The SVG compiler handles line, rectangle, circle, ellipse, polyline, polygon
+and path with both fill rules. It normalizes absolute and relative
+M/L/H/V/C/S/Q/T/A/Z commands. The runtime supports round strokes, framebuffer
+clipping, solid ARGB paint and centered uniform viewBox mapping. The SVG
+subset is described in the [bytecode and loader reference](docs/bytecode.md).
 
 See [architecture](KEHMRA.md), [bytecode ABI](docs/bytecode.md), [tests](docs/testing.md), and [verification](docs/verification.md).

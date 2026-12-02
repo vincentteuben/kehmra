@@ -22,7 +22,12 @@ These checks run after pushing to GitHub; local commits alone do not start GitHu
 
 ## Inputs and references
 
-Each golden test reads a raw little-endian `.bin` fixture, calls only `kehmra_execute`, records RGB888 video callbacks, and compares all pixels of the P6 reference. No SVG loader, internal geometry functions or shared opcode serializer are called from the C golden tests. Each callback checks bounds before writing. There are 24 small 64×64 fixture images plus the 4096×4096 original logo. The full 4096² test allocates about 96 MiB of native RGB/reference memory (more on failure for the diff); it is a host acceptance test, not intended for the ESP32.
+Each opcode golden test reads a raw little-endian `.bin` fixture, calls
+`kehmra_execute`, records RGB888 video callbacks, and compares every pixel of
+the P6 reference. The C tests exercise the public API and check callback
+bounds. The references include 28 images at 64×64, `Hello World!` at 320×112,
+and the original logo at 4096×4096. The large logo test uses about 96 MiB of
+host memory for its framebuffer and reference.
 
 | Fixture(s) | Purpose |
 |---|---|
@@ -32,17 +37,53 @@ Each golden test reads a raw little-endian `.bin` fixture, calls only `kehmra_ex
 | polyline, polygon, concave | Point arrays and concavity |
 | quadratic, cubic, filled_path | Curve subdivision and fills |
 | evenodd, nonzero, nonzero_hole | Same/opposite winding compound paths |
-| clipping, viewbox | Clipping and centered uniform mapping |
+| clipping, viewbox, sample_edges | Clipping, centered uniform mapping, crossings at and beside pixel centers |
+| draw_string, draw_string_viewbox, hello_world | Colored glyphs, counters and descenders, multiline layout, viewBox scaling, clipping, alpha, pixel-only output and the exact `Hello World!` phrase |
 | state, alpha | Color, enabled state, width, overlap, transparent paint |
-| open_fill, closed_stroke, empty, path_lifetime | Path semantics |
+| open_fill, closed_stroke, empty, path_lifetime, end_only | Path semantics and untouched framebuffer on END |
 | logo | Original logo, 4096×4096, exact pixel match |
 
-Additional C tests cover a pixel-only backend, span-only backend, independent logo geometry oracle, invalid/truncated opcodes, invalid flag/rule/value, NaN and infinity, path errors, geometry limits, state reset and every strict prefix of the 1,386-byte logo stream. 46 C tests total.
+Additional C tests cover pixel-only and span-only backends, including rectangle output with and without the bulk rectangle callback. They also cover the independent logo geometry oracle, invalid and truncated instructions, invalid numeric values, path errors, geometry limits, state reset, and every strict prefix of the 1,386-byte logo stream. Font tests check all 96 glyph slots, UTF-8 fallback and line layout, and malformed `DrawString` instructions. Both the opcode and `kehmra_draw_string` are checked against the same `Hello World!` reference. 58 C tests total.
+
+## Opcode coverage
+
+The standalone suite runs `python tools/create_fixtures.py --check-opcodes`
+as part of its checks. An independent decoder checks the fixed bytes and the
+presence of the intended instruction in each named fixture. The C tests
+render those fixtures and compare every pixel against the corresponding PPM.
+Path and paint instructions share fixtures where their effect is visible.
+
+| Opcode | Instruction | Reference in `test/reference` |
+|---|---|---|
+| 00 | Clear | `clear.ppm` |
+| 01 | SetPixel | `pixel.ppm` |
+| 02 | DrawLine | `line.ppm` |
+| 03 | DrawRectangle | `rectangle.ppm` |
+| 04 | DrawCircle | `circle.ppm` |
+| 05 | DrawEllipse | `ellipse.ppm` |
+| 06 | DrawPolyline | `polyline.ppm` |
+| 07 | DrawPolygon | `polygon.ppm` |
+| 08 | DrawPath | `filled_path.ppm` |
+| 09 | BeginPath | `path_lifetime.ppm` |
+| 0A | MoveTo | `filled_path.ppm` |
+| 0B | LineTo | `closed_stroke.ppm` |
+| 0C | QuadraticTo | `quadratic.ppm` |
+| 0D | CubicTo | `cubic.ppm` |
+| 0E | ClosePath | `closed_stroke.ppm` |
+| 10 | SetFillColor | `state.ppm` |
+| 11 | SetStrokeColor | `state.ppm` |
+| 12 | SetStrokeWidth | `state.ppm` |
+| 14 | SetFillRule | `evenodd.ppm` |
+| 17 | SetFillEnabled | `state.ppm` |
+| 18 | SetStrokeEnabled | `state.ppm` |
+| 34 | SetViewBox | `viewbox.ppm` |
+| 35 | DrawString | `hello_world.ppm` |
+| FF | EndOfStream | `end_only.ppm` |
 
 ## Reference provenance
 
-- **10 analytically generated goldens**: clear, pixel, rectangle, clipping, viewbox, evenodd, nonzero, nonzero_hole, alpha, empty. These are created by an independent Python pixel oracle with explicit expected rectangles/pixels/colors.
-- The other 15 exact goldens are the initial engine's output, not an independent mathematical proof of rasterization. The logo and supported SVG-shaped fixtures were independently compared with CairoSVG/Cairo. `svg-oracle-results.json` records those comparisons. The native logo preview was visually inspected.
+- Twelve analytically generated goldens cover clear, pixel, rectangle, clipping, viewbox, evenodd, nonzero, nonzero_hole, alpha, empty, end_only and sample_edges. The Python oracle defines expected rectangles, pixels and colors independently.
+- The other 18 exact goldens freeze reviewed engine output. The logo and supported SVG-shaped fixtures were independently compared with CairoSVG/Cairo. `svg-oracle-results.json` records those comparisons. The native logo and text previews, including `Hello World!`, were visually inspected.
 - The independent `reference/independent/logo_cairo.ppm` is a thresholded Cairo render of the original SVG (white background). An additional C acceptance test compares binary coverage with this independent oracle, requiring at most 2000 differing pixels and IoU at least 0.9995. That tolerance is ONLY for the independent cross-rasterizer geometric test; exact regression goldens still allow **zero** differing RGB pixels. Cairo antialiasing/coverage/edge rules and curve flattening differ from KEHMRA, so exact agreement between the two rasterizers is not required.
 - The original logo bytecode is generated by a separate narrow fixture writer for M/L/C/Z and circles. The real SVG loader is independently checked to produce identical bytes and a pixel-exact 4096×4096 render. All 16 small SVG inputs also have exact end-to-end comparisons; relative/smooth/arc normalization and unsupported features are separately checked.
 

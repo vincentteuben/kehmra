@@ -1,4 +1,4 @@
-# KEHMRA v0.1 bytecode ABI
+# KEHMRA v1.0 bytecode ABI
 
 Raw stream, no file header/magic, no padding, 8-bit opcode followed immediately by its arguments. All multibyte values are little-endian. `F32`: IEEE-754 binary32; `I32`: two's-complement signed 32-bit; `U32`: unsigned 32-bit; `COLOR`: U32 straight ARGB8888; `BOOL`: U8 0/1; `POINT`: F32 x, F32 y. `END` must be the final byte. Unknown opcodes are rejected. Coordinates are absolute user units unless stated otherwise.
 
@@ -26,15 +26,51 @@ Raw stream, no file header/magic, no padding, 8-bit opcode followed immediately 
 | 17 | SetFillEnabled | BOOL | 2 |
 | 18 | SetStrokeEnabled | BOOL | 2 |
 | 34 | SetViewBox | F32 x,y,w,h | 17 |
+| 35 | DrawString | F32 x,baseline_y,size, U32 n, UTF-8 bytes[n] | 17+n |
 | FF | EndOfStream | — | 1 |
 
-23 opcodes, with unused values reserved. The raw bytecode is not a versioned transport protocol yet. `kehmra_execute` accepts a pointer plus explicit byte length.
+The 24 opcode values and their operand layouts are fixed for v1.0. All other
+values are reserved and return `K_ERR_OPCODE`. Existing streams keep their
+wire format. A container or protocol that carries streams can identify the ABI
+version separately. `kehmra_execute` takes the stream's exact byte length.
+
+On success the reported offset is the stream's byte length. An invalid or
+truncated instruction reports its starting offset. A stream that ends between
+instructions without `END` reports its byte length with `K_ERR_END`.
+Trailing bytes report `K_ERR_END` at the `END` opcode. An `END`-only stream
+is valid and leaves the target as supplied by the caller.
 
 ## Default graphics state
 
 Fill black enabled; stroke black disabled; width 1; nonzero fill; no viewport mapping (identity); empty path. A stream does not automatically clear the video target. Use `Clear` explicitly. `DrawLine` is stroke-only; enable stroke before calling. Rect/circle/ellipse/polyline/polygon and DrawPath use active fill/stroke. Polyline/open path fill is implicitly closed, while stroke stays open. Polygon and ClosePath close stroke edges. `SetPixel` and `Clear` are independent of fill/stroke and viewBox.
 
-`BeginPath` discards previous path geometry. MoveTo starts a subpath. Subsequent segments use the current point; after ClosePath, a segment starts a new subpath at the closed subpath's start. `DrawPath` does not discard the path, allowing redraw with another paint. Geometry is transformed into device coordinates when appended; therefore changing viewBox with an existing path is rejected; call BeginPath first. Setting viewBox does not clear or move previously rendered pixels.
+`BeginPath` discards previous path geometry. MoveTo starts a subpath. Segments
+use the current point. After ClosePath, a segment starts a new subpath at the
+closed subpath's start. DrawPath keeps the path, allowing redraw with another
+paint. Geometry is transformed when appended. Call BeginPath before changing
+the viewBox if a subpath exists. ViewBox dimensions must be positive. The
+mapping is a centered, uniform fit to the framebuffer.
+
+Geometry arguments must be finite and at most 10⁸ in absolute value. Negative
+widths, heights and radii return `K_ERR_VALUE`. A rectangle or ellipse with a
+zero dimension draws nothing. A zero stroke width disables visible stroke.
+See [the rasterization contract](../KEHMRA.md#3-rasterization-contract) for
+coverage and callback behavior, and [the opcode tests](testing.md#opcode-coverage)
+for the exact reference image for each instruction.
+
+## DrawString
+
+The coordinates locate the left baseline in user units. `size` is the nominal
+font size and must be positive and finite. The current viewBox applies to both
+the baseline and the size. Text uses the current fill paint and fill enable
+flag. Glyph contours use nonzero winding. Each instruction preserves the
+current path and paint settings.
+
+The font stores all ASCII slots from 0x20 through 0x7F, including a space and
+an empty DEL slot. Each unsupported UTF-8 character or invalid byte appears
+as `?`. LF, CR and CRLF start a new line with a baseline step of 38/32 times
+the font size. Tabs advance four spaces. The byte count excludes any
+terminating NUL.
 
 ## SVG Loader v0.1
 

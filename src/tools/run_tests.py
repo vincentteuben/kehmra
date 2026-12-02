@@ -5,6 +5,7 @@ Also performs the loader integration checks; only Python standard library needed
 from pathlib import Path
 import argparse, os, shlex, struct, subprocess, sys, tempfile
 import svg_loader
+from create_fixtures import check_opcode_goldens
 ROOT=Path(__file__).resolve().parents[1]
 
 def run(cmd):
@@ -64,6 +65,7 @@ def main():
     cc=shlex.split(args.cc,posix=os.name!='nt')
     for source,dest in [('src/main.c',exe),('test/test_vm/test_vm.c',test)]:run([*cc,*flags,source,'-lm','-o',dest])
     run([test]);
+    check_opcode_goldens()
     if not args.skip_loader:loader_checks(exe)
 if __name__=='__main__':
     try:main()

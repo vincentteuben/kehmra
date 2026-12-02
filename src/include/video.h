@@ -1,7 +1,10 @@
 #ifndef KEHMRA_VIDEO_H
 #define KEHMRA_VIDEO_H
 #include <stdint.h>
-/* All coordinates already clipped. Colors are straight ARGB8888. */
+/* Coordinates are clipped, span/rectangle dimensions are positive.
+   Colors are straight ARGB8888. Clear replaces, drawing composites source-over.
+   Execute requires clear and at least one of set_pixel or fill_span.
+   fill_rect is optional, with scanline/pixel drawing as the fallback. */
 typedef struct {
     uint16_t width, height;
     void (*clear)(uint32_t color);

@@ -1,10 +1,10 @@
 # KEHMRA — Project Design Document
 
-**Implementation baseline v0.1.0 · 1 December 2026**
+**Bytecode ABI v1.0**
 
 ## 1. Purpose
 
-KEHMRA is a general-purpose portable 32-bit 2D vector graphics VM. SVG is an offline source of graphics instructions; later producers may include GUI code, animations and text-generating opcodes. The initial focus is primitives, paths and graphics state. This document describes the delivered implementation, rather than claiming to reproduce an earlier design document verbatim.
+KEHMRA is a portable 32-bit 2D vector graphics VM for primitives, paths, and text. The offline SVG compiler is one source of bytecode. Applications can also produce streams directly using the [fixed opcode layout](docs/bytecode.md).
 
 ## 2. Layering
 
@@ -42,7 +42,7 @@ KEHMRA is a general-purpose portable 32-bit 2D vector graphics VM. SVG is an off
 
 ## 3. Rasterization contract
 
-User geometry uses IEEE-754 F32 absolute coordinates. The implementation uses double intermediates for transforms, subdivision and edge intersections; this is a deliberate v0.1 decision for native numerical stability, not a requirement for later optimized GfxLibs. Pixel indices are integer, clipped before passing uint16 coordinates to video. The viewport defaults to 1:1 mapping; `SetViewBox(x,y,w,h)` uses uniform fit (meet), centered in the framebuffer. `SetPixel` always uses untransformed screen coordinates.
+User geometry uses IEEE-754 F32 absolute coordinates. Transforms and subdivision use double intermediates. Scan conversion computes clipped integer boundaries, with a double-precision check when a fast intersection is close to a pixel center. Pixel indices are clipped before passing uint16 coordinates to video. The viewport defaults to 1:1 mapping. `SetViewBox(x,y,w,h)` uses uniform fit (meet), centered in the framebuffer. `SetPixel` always uses untransformed screen coordinates.
 
 Pixel sample is `(x+0.5,y+0.5)`. Horizontal scan edges are ignored; nonhorizontal edges participate at `yMin <= sampleY < yMax`. Each filled interval is left-inclusive/right-exclusive. Winding crossings are sorted by x; nonzero or parity determines coverage. Open paths are implicitly closed for fill but not for stroke. Each drawn object's fill is applied before its stroke. No antialiasing in this version. Geometry clipping is against the framebuffer; a viewBox is a mapping, not a second clipping rectangle.
 
@@ -56,7 +56,7 @@ Quadratic and cubic curves use adaptive de Casteljau subdivision in device space
 | `clear(color)` | Required; replace the entire target with the color (not source-over) |
 | `set_pixel(x,y,color)` | At least one of pixel/span is required; source-over draw of one clipped pixel |
 | `fill_span(x,y,w,color)` | Preferred fast horizontal draw; positive width, clipped; source-over |
-| `fill_rect(x,y,w,h,color)` | Optional optimization hook; reserved, not called in this baseline |
+| `fill_rect(x,y,w,h,color)` | Optional source-over fast path for a filled rectangle without stroke. Positive dimensions and clipped coordinates |
 
 Colors are straight ARGB8888 (`0xAARRGGBB`). The engine skips fully transparent drawing (except Clear). Compositing belongs to the backend; the native adapter uses integer source-over on an opaque RGB888 destination, rounded to nearest, and ignores alpha in Clear because its target has no alpha channel. An embedded RGB565 backend can quantize/blend locally. PPM exact references are for the provided RGB888 backend, not a claim that RGB565 preserves all colors.
 
@@ -70,10 +70,11 @@ This is not a sandbox for adversarial workloads with hard realtime guarantees. R
 
 ## 6. Performance targets
 
-The target platform remains ESP32-P4 / M5Stack Tab5, 1280×720, 50 FPS (20 ms/frame). Native measurements are informational only; the actual embedded backend, memory limits, double-precision math cost, and display transfer must be profiled. The current scanline implementation checks edges each row and is intentionally simple; active edge tables, scratch memory reuse, RGB565 optimization, and accelerated rectangle fills are candidates after profiling. No performance guarantee is made for hardware not tested.
+The Tab5 design target is 50 FPS at 1280×720. The
+[performance report](docs/performance.md) describes the measured throughput
+on the Tab5 and native targets, the remaining costs, and the PPA fill tests.
 
 ## 7. Evolution
 
-- Stable v0.1 23-opcode ABI documented in `docs/bytecode.md`; add versioning/resource container before distributing independently evolving bytecode assets.
-- Next: transform stack and graphics state save/restore, expanded stroke styles, gradient paint, antialiasing, text drawing via native VM opcodes, animation/GUI producers.
+- The v1.0 bytecode ABI freezes all 24 opcode values and operand layouts. A format or protocol carrying raw streams can record the ABI version in its container.
 - Keep the video interface independent and keep reference tests unchanged unless rendering semantics intentionally change and the new reference is reviewed.
