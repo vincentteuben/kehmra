@@ -7,6 +7,7 @@ namespace {
 class NullSurface final : public render_benchmark::Surface {
 public:
     void fillRect(int, int, int, int, uint32_t) override {}
+    uint32_t readPixel(int, int) override { return 0; }
 };
 }
 

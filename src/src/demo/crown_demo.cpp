@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 #include "crown_demo.h"
 #include "kehmra.h"
@@ -14,11 +15,9 @@ void draw_circle(Surface& target, int x, int y, int radius, uint32_t color);
 void fill_circle(Surface& target, int x, int y, int radius, uint32_t color);
 
 constexpr int pose_count = 64;
-constexpr int pose_capacity = 1024;
 constexpr int star_count = 150;
 constexpr float turn = 6.283185307f;
 constexpr uint64_t pulse_lifetime_us = 720000;
-constexpr int interactive_pose = pose_count;
 constexpr int panel_width = height;
 constexpr int panel_height = width;
 constexpr int origin_x = (panel_width - canvas_side) / 2;
@@ -26,7 +25,7 @@ constexpr int origin_y = (panel_height - canvas_side) / 2;
 
 struct Span {
     uint16_t x, y, width;
-    uint8_t paint;
+    uint8_t paint, alpha;
 };
 
 struct Star {
@@ -42,9 +41,9 @@ struct Pulse {
 
 const Output* output;
 uint16_t* backdrop;
-Span* poses;
-uint16_t span_counts[pose_count + 1];
-int recording_pose;
+Span* poses[pose_count];
+size_t span_counts[pose_count];
+std::vector<Span> recorded_spans;
 Star stars[star_count];
 Pulse pulses[4];
 Pulse previous_pulses[4];
@@ -95,13 +94,10 @@ void record_span(uint16_t x, uint16_t y, uint16_t width, uint32_t color)
     case 0x388522: paint = 3; break;
     default: break;
     }
-    auto& count = span_counts[recording_pose];
-    if (count < pose_capacity) {
-        poses[recording_pose * pose_capacity + count++] = {x, y, width, paint};
-    }
+    recorded_spans.push_back({x, y, width, paint, static_cast<uint8_t>(color >> 24)});
 }
 
-bool record_pose(int pose, float phase, uint64_t time_us, bool interactive)
+bool record_pose(float phase, uint64_t time_us, bool interactive)
 {
     uint8_t bytecode[sizeof(crown_bytecode)];
     std::memcpy(bytecode, crown_bytecode, sizeof(bytecode));
@@ -111,8 +107,7 @@ bool record_pose(int pose, float phase, uint64_t time_us, bool interactive)
     std::memcpy(bytecode + crown_viewbox_offset, native_box, sizeof(native_box));
     const video_t video = {canvas_side, canvas_side, [](uint32_t) {},
                            nullptr, record_span, nullptr};
-    recording_pose = pose;
-    span_counts[pose] = 0;
+    recorded_spans.clear();
     bool changed = false;
     const float scale = canvas_side / std::max(native_box[2], native_box[3]);
     for (const size_t offset : crown_point_offsets) {
@@ -148,8 +143,7 @@ bool record_pose(int pose, float phase, uint64_t time_us, bool interactive)
             std::memcpy(bytecode + offset, rotated, sizeof(rotated));
     }
     return (!interactive || changed)
-        && kehmra_execute(&video, bytecode, sizeof(bytecode)).code == K_OK
-        && span_counts[pose] < pose_capacity;
+        && kehmra_execute(&video, bytecode, sizeof(bytecode)).code == K_OK;
 }
 
 void draw_backdrop()
@@ -218,10 +212,9 @@ void draw_scene(uint64_t time_us)
     const float orbit = turn * (time_us % 4600000) / 4600000.0f;
     const bool active = std::any_of(pulses, pulses + 4,
                                     [](const Pulse& pulse) { return pulse.active; });
-    const int frame_pose = active && record_pose(interactive_pose, turn * pose / pose_count, time_us, true)
-                         ? interactive_pose : pose;
-    const Span* spans = poses + frame_pose * pose_capacity;
-    const unsigned span_count = span_counts[frame_pose];
+    const bool interactive = active && record_pose(turn * pose / pose_count, time_us, true);
+    const Span* spans = interactive ? recorded_spans.data() : poses[pose];
+    const size_t span_count = interactive ? recorded_spans.size() : span_counts[pose];
     std::memcpy(output->canvas_pixels, backdrop, canvas_side * canvas_side * sizeof(uint16_t));
 
     constexpr int center = canvas_side / 2;
@@ -243,9 +236,14 @@ void draw_scene(uint64_t time_us)
         }
     }
 
-    for (unsigned index = 0; index < span_count; ++index) {
+    for (size_t index = 0; index < span_count; ++index) {
         const auto& span = spans[index];
-        canvas.drawFastHLine(span.x + 5, span.y + 5, span.width, 0x462e7fu);
+        const int x = span.x + 5, y = span.y + 5;
+        if (x < canvas_side && y < canvas_side) {
+            scene_output::paint_span565(output->canvas_pixels + y * canvas_side + x,
+                                        std::min(int(span.width), canvas_side - x),
+                                        uint32_t(span.alpha) << 24 | 0x462e7fu);
+        }
     }
     // Each scanline reuses one hue. Distinct gemstone colors cycle separately.
     uint32_t gradient[canvas_side];
@@ -254,10 +252,11 @@ void draw_scene(uint64_t time_us)
     }
     const uint32_t gems[] = {0, spectrum(color_step + 78), spectrum(color_step + 128),
                              spectrum(color_step + 170)};
-    for (unsigned index = 0; index < span_count; ++index) {
+    for (size_t index = 0; index < span_count; ++index) {
         const auto& span = spans[index];
-        canvas.drawFastHLine(span.x, span.y, span.width,
-                             span.paint ? gems[span.paint] : gradient[span.y]);
+        const uint32_t color = span.paint ? gems[span.paint] : gradient[span.y];
+        scene_output::paint_span565(output->canvas_pixels + span.y * canvas_side + span.x,
+                                    span.width, uint32_t(span.alpha) << 24 | color);
     }
     canvas.endWrite();
     output->present_canvas(origin_x, origin_y);
@@ -343,16 +342,23 @@ bool start(const Output& target)
 {
     output = &target;
     backdrop = static_cast<uint16_t*>(output->allocate(canvas_side * canvas_side * sizeof(uint16_t)));
-    poses = static_cast<Span*>(output->allocate((pose_count + 1) * pose_capacity * sizeof(Span)));
-    if (!backdrop || !poses) {
+    if (!backdrop) {
         stop();
         return false;
     }
     for (int pose = 0; pose < pose_count; ++pose) {
-        if (!record_pose(pose, turn * pose / pose_count, 0, false)) {
+        if (!record_pose(turn * pose / pose_count, 0, false)) {
             stop();
             return false;
         }
+        span_counts[pose] = recorded_spans.size();
+        if (recorded_spans.empty()) continue;
+        poses[pose] = static_cast<Span*>(output->allocate(span_counts[pose] * sizeof(Span)));
+        if (!poses[pose]) {
+            stop();
+            return false;
+        }
+        std::copy(recorded_spans.begin(), recorded_spans.end(), poses[pose]);
     }
     draw_backdrop();
     return true;
@@ -361,9 +367,12 @@ bool start(const Output& target)
 void stop()
 {
     std::free(backdrop);
-    std::free(poses);
     backdrop = nullptr;
-    poses = nullptr;
+    for (auto& pose : poses) {
+        std::free(pose);
+        pose = nullptr;
+    }
+    std::vector<Span>().swap(recorded_spans);
     output = nullptr;
     for (auto& pulse : pulses) pulse = {};
     for (auto& pulse : previous_pulses) pulse = {};

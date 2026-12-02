@@ -24,6 +24,7 @@ private:
 
     struct Footer : Surface {
         void fillRect(int x, int y, int w, int h, uint32_t color) override;
+        uint32_t readPixel(int x, int y) override;
         void endWrite() override { ready = true; }
         uint16_t* pixels = nullptr;
         bool ready = false;

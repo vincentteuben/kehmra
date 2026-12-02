@@ -184,6 +184,33 @@ static void test_lcd_text(void)
     }
 }
 
+static void test_fractional_rectangle(void)
+{
+    const uint8_t rect[] = {
+        K_FILL_COLOR, 0x56,0x34,0x12,0x80,
+        K_DRAW_RECT, 0,0,0x10,0x40, 0,0,0x50,0x40, 0,0,0x60,0x40, 0,0,0x20,0x40,
+        K_END
+    }; /* (2.25, 3.25), 3.5 by 2.5 */
+    const size_t corner = 3 * (3 * 32 + 2);
+    uint8_t expected[32 * 32 * 3];
+    lcd_capture lcd = {{0},0,0};
+    TEST_ASSERT_TRUE_MESSAGE(host_open(32,32), "allocation");
+    video_t video = host_video();
+    TEST_ASSERT_TRUE_MESSAGE(kehmra_execute(&video,rect,sizeof rect).code == K_OK &&
+                             host.rgb[corner] == 172 && host.rgb[corner + 1] == 184 &&
+                             host.rgb[corner + 2] == 196, "25 of 36 corner samples at half opacity");
+    memcpy(expected, host.rgb, sizeof expected);
+    host_clear(0xffffffffu);
+    video.fill_rect = NULL;
+    video.fill_span = NULL;
+    TEST_ASSERT_TRUE_MESSAGE(kehmra_execute(&video,rect,sizeof rect).code == K_OK &&
+                             !memcmp(expected, host.rgb, sizeof expected), "fractional rectangle backend parity");
+    host_clear(0xffffffffu);
+    TEST_ASSERT_TRUE_MESSAGE(kehmra_execute_lcd(&video,rect,sizeof rect,lcd_sample,&lcd).code == K_OK &&
+                             !lcd.out_of_bounds && lcd.different && lcd.mask[4 * 32 + 2] == 0x406479u &&
+                             host.rgb[3 * (4 * 32 + 3)] == 136, "filtered LCD edge and uniform interior");
+}
+
 static void test_font_spacing(void)
 {
     const float digit = kehmra_glyph_advance('0', 0, 32);
@@ -199,6 +226,7 @@ static void test_font_spacing(void)
 int main(void){resolve_root();(void)UNITY_BEGIN();
  RUN_TEST(test_font_spacing);
  RUN_TEST(test_lcd_text);
+ RUN_TEST(test_fractional_rectangle);
  RUN_TEST(test_end_only);RUN_TEST(test_sample_edges);RUN_TEST(test_hello_world_opcode);RUN_TEST(test_hello_world_api);
  RUN_TEST(test_rectangle_pixel_backend);
  RUN_TEST(test_draw_string);RUN_TEST(test_draw_string_viewbox);RUN_TEST(test_draw_string_pixel_backend);

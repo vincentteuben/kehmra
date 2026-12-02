@@ -14,7 +14,8 @@ inline uint16_t rgb565(uint32_t rgb)
 }
 
 uint32_t gem_color(int gem);
-bool raster_gem(int gem, uint16_t* pixels);
+// The cached image uses premultiplied ARGB8888.
+bool raster_gem(int gem, uint32_t* pixels);
 
 } // namespace match3
 #endif

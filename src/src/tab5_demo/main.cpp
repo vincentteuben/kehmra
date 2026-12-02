@@ -20,6 +20,9 @@ namespace scene = render_benchmark;
 #elif defined(KEHMRA_MATCH3)
 #include "match3.h"
 namespace scene = match3;
+#elif defined(KEHMRA_WEIGHT_DEMO)
+#include "weight_demo.h"
+namespace scene = weight_demo;
 #elif defined(KEHMRA_TYPE_DEMO)
 #include "type_demo.h"
 namespace scene = type_demo;
@@ -36,6 +39,7 @@ public:
     void startWrite() override { gfx.startWrite(); }
     void endWrite() override { gfx.endWrite(); }
     void fillRect(int x, int y, int w, int h, uint32_t color) override { gfx.fillRect(x, y, w, h, color); }
+    uint32_t readPixel(int x, int y) override { return scene_output::rgb888(gfx.readPixel(x, y)); }
     void drawFastHLine(int x, int y, int w, uint32_t color) override { gfx.drawFastHLine(x, y, w, color); }
     void drawFastVLine(int x, int y, int h, uint32_t color) override { gfx.drawFastVLine(x, y, h, color); }
     void drawPixel(int x, int y, uint32_t color) override { gfx.drawPixel(x, y, color); }

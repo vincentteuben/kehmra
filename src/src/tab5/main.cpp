@@ -7,6 +7,7 @@
 
 #include "kehmra.h"
 #include "crown_bytecode.h"
+#include "scene_output.h"
 
 namespace {
 
@@ -32,20 +33,27 @@ void rotate_point(float x, float y, float (&rotated)[2])
     rotated[1] = clockwise ? x : 2 * viewbox[0] + viewbox[2] - x;
 }
 
-// The bundled crown uses opaque paints. M5GFX takes RGB888 colors.
 void clear(uint32_t color)
 {
     frame.fillScreen(color & 0x00ffffffu);
 }
 
-void pixel(uint16_t x, uint16_t y, uint32_t color)
-{
-    frame.drawPixel(x - crop_x, y - crop_y, color & 0x00ffffffu);
-}
-
 void span(uint16_t x, uint16_t y, uint16_t width, uint32_t color)
 {
-    frame.drawFastHLine(x - crop_x, y - crop_y, width, color & 0x00ffffffu);
+    const int row = y - crop_y;
+    if (row < 0 || row >= frame.height()) return;
+    const int left = std::max(0, x - crop_x);
+    const int right = std::min<int>(frame.width(), x - crop_x + width);
+    if (left >= right) return;
+    const unsigned alpha = color >> 24;
+    if (alpha == 255) {
+        frame.drawFastHLine(left, row, right - left, color & 0x00ffffffu);
+    } else {
+        for (int col = left; col < right; ++col) {
+            const uint32_t base = scene_output::rgb888(frame.readPixel(col, row));
+            frame.drawPixel(col, row, scene_output::blend_rgb(base, color, alpha * 0x010101u));
+        }
+    }
 }
 
 void deform_crown()
@@ -127,7 +135,7 @@ void setup()
     }
 
     display.fillScreen(0x00ffffffu);
-    video = {side, side, clear, pixel, span, nullptr};
+    video = {side, side, clear, nullptr, span, nullptr};
     last_frame_us = micros();
     fps_window_ms = millis();
 }

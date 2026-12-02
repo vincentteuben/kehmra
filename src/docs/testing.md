@@ -37,13 +37,13 @@ host memory for its framebuffer and reference.
 | polyline, polygon, concave | Point arrays and concavity |
 | quadratic, cubic, filled_path | Curve subdivision and fills |
 | evenodd, nonzero, nonzero_hole | Same/opposite winding compound paths |
-| clipping, viewbox, sample_edges | Clipping, centered uniform mapping, crossings at and beside pixel centers |
+| clipping, viewbox, sample_edges | Clipping, centered uniform mapping, half-pixel edges and strips between sample centers |
 | draw_string, draw_string_viewbox, hello_world | Colored glyphs, counters and descenders, multiline layout, viewBox scaling, clipping, alpha, pixel-only output and the exact `Hello World!` phrase |
 | state, alpha | Color, enabled state, width, overlap, transparent paint |
 | open_fill, closed_stroke, empty, path_lifetime, end_only | Path semantics and untouched framebuffer on END |
 | logo | Original logo, 4096×4096, exact pixel match |
 
-Additional C tests cover pixel-only and span-only backends, including rectangle output with and without the bulk rectangle callback. They also cover the independent logo geometry oracle, invalid and truncated instructions, invalid numeric values, path errors, geometry limits, state reset, and every strict prefix of the 1,386-byte logo stream. Font tests check all 96 glyph slots, UTF-8 fallback, line layout, kerning, RGB subpixel masks, and malformed `DrawString` instructions. Both the opcode and `kehmra_draw_string` are checked against the same `Hello World!` reference. 60 C tests total.
+Additional C tests cover pixel-only and span-only backends, including rectangle output with and without the bulk rectangle callback. A fractional rectangle checks alpha coverage on both axes, matching output across backends, and filtered RGB masks. Tests also cover the independent logo geometry oracle, invalid and truncated instructions, invalid numeric values, path errors, geometry limits, state reset, and every strict prefix of the 1,386-byte logo stream. Font tests check all 96 glyph slots, UTF-8 fallback, line layout, kerning, RGB subpixel masks, and malformed `DrawString` instructions. Both the opcode and `kehmra_draw_string` are checked against the same `Hello World!` reference. There are 61 C tests.
 
 ## Opcode coverage
 

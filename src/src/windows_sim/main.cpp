@@ -13,6 +13,9 @@ namespace scene = render_benchmark;
 #elif defined(KEHMRA_MATCH3)
 #include "match3.h"
 namespace scene = match3;
+#elif defined(KEHMRA_WEIGHT_DEMO)
+#include "weight_demo.h"
+namespace scene = weight_demo;
 #elif defined(KEHMRA_TYPE_DEMO)
 #include "type_demo.h"
 namespace scene = type_demo;
@@ -45,6 +48,13 @@ public:
         const uint32_t rgb565 = ((color & 0xf80000u) >> 8)
                               | ((color & 0xfc00u) >> 5) | ((color & 0xf8u) >> 3);
         SDL_FillSurfaceRect(surface, &rect, rgb565);
+    }
+
+    uint32_t readPixel(int x, int y) override
+    {
+        const auto* row = reinterpret_cast<const uint16_t*>(
+            static_cast<const uint8_t*>(surface->pixels) + y * surface->pitch);
+        return scene_output::rgb888(row[x]);
     }
 
 private:

@@ -89,21 +89,20 @@ void clear(uint32_t color)
 
 void span(uint16_t x, uint16_t y, uint16_t count, uint32_t color)
 {
-    std::fill_n(output->canvas_pixels + y * canvas_width + x, count, rgb565(color));
+    scene_output::paint_span565(output->canvas_pixels + y * canvas_width + x, count, color);
 }
 
 void rectangle(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint32_t color)
 {
-    const uint16_t pixel = rgb565(color);
     uint16_t* row = output->canvas_pixels + y * canvas_width + x;
     for (unsigned line = 0; line < h; ++line, row += canvas_width) {
-        std::fill_n(row, w, pixel);
+        scene_output::paint_span565(row, w, color);
     }
 }
 
 void hud_span(uint16_t x, uint16_t y, uint16_t count, uint32_t color)
 {
-    text_surface->drawFastHLine(x, y, count, color & 0x00ffffffu);
+    text_surface->blendHLine(x, y, count, color);
 }
 
 const video_t viewport{canvas_width, canvas_height, clear, nullptr, span, rectangle};

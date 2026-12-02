@@ -126,7 +126,7 @@ def logo():
     return s+op(255)
 
 def independent(name):
-    # Analytic pixel-center oracle for unambiguous integer-edge primitives.
+    # Analytic colors for aligned primitives and known fractional coverage.
     rgb=bytearray(b'\xff'*64*64*3)
     def rect(x0,y0,x1,y1,c):
         for y in range(max(y0,0),min(y1,64)):
@@ -139,8 +139,11 @@ def independent(name):
     elif name=='clipping':rect(0,0,15,15,black);rect(50,50,64,64,black)
     elif name=='viewbox':rect(0,16,64,48,black);rect(16,24,48,40,(255,0,0))
     elif name=='sample_edges':
-        rect(10,4,20,12,(255,0,0));rect(11,16,21,24,(0,255,0))
-        rect(30,28,31,38,(0,0,255));rect(30,42,35,52,(0,0,255));rect(36,42,40,52,(0,0,255))
+        # Half-pixel sides cover 3 of 6 samples. The tiny strips between
+        # sample centers cover none, even inside the even-odd contour.
+        rect(11,4,20,12,(255,0,0));rect(10,4,11,12,(255,127,127));rect(20,4,21,12,(255,127,127))
+        rect(11,16,20,24,(0,255,0));rect(10,16,11,24,(127,255,127));rect(20,16,21,24,(127,255,127))
+        rect(31,42,40,52,(0,0,255));rect(30,42,31,52,(127,127,255));rect(40,42,41,52,(127,127,255))
     elif name in ('evenodd','nonzero','nonzero_hole'):
         rect(5,5,59,59,black)
         if name!='nonzero':rect(20,20,44,44,white)

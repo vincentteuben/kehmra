@@ -265,25 +265,16 @@ void clear(uint32_t color)
 
 void span(uint16_t x, uint16_t y, uint16_t count, uint32_t color)
 {
-    display->drawFastHLine(margin - glyph_overhang + x, y, count, color & 0xffffffu);
+    scene_output::paint_span565(target->canvas_pixels + y * width + margin - glyph_overhang + x,
+                                count, color);
 }
 
 const video_t video{text_width + glyph_overhang, height, clear, nullptr, span, nullptr};
 
-unsigned blend(unsigned background, unsigned foreground, unsigned mask)
-{
-    return (background * (255 - mask) + foreground * mask + 127) / 255;
-}
-
 void lcd_pixel(void* context, uint16_t x, uint16_t y, uint32_t color, uint32_t coverage)
 {
     auto& pixel = static_cast<uint16_t*>(context)[y * width + margin - glyph_overhang + x];
-    const unsigned r = blend((pixel >> 11) * 255 / 31, color >> 16, coverage >> 16);
-    const unsigned g = blend((pixel >> 5 & 63) * 255 / 63, color >> 8 & 255, coverage >> 8 & 255);
-    const unsigned b = blend((pixel & 31) * 255 / 31, color & 255, coverage & 255);
-    pixel = static_cast<uint16_t>((r * 31 + 127) / 255 << 11 |
-                                  (g * 63 + 127) / 255 << 5 |
-                                  (b * 31 + 127) / 255);
+    pixel = scene_output::blend565(pixel, color, coverage);
 }
 
 void draw_line(const std::u32string& line, int baseline)
@@ -300,9 +291,8 @@ void draw_line(const std::u32string& line, int baseline)
         right += advance(line, i);
     }
     if (utf8.empty()) return;
-    const auto status = kehmra_draw_string_lcd(video.width, height, static_cast<float>(x), baseline,
-                                               font_size, ink, utf8.c_str(), lcd_pixel, target->canvas_pixels);
-    if (status.code != K_OK) kehmra_draw_string(&video, static_cast<float>(x), baseline, font_size, ink, utf8.c_str());
+    kehmra_draw_string_lcd(video.width, height, static_cast<float>(x), baseline,
+                          font_size, ink, utf8.c_str(), lcd_pixel, target->canvas_pixels);
 }
 
 void draw_box(float x, float y, float w, float h, uint32_t color)
@@ -320,7 +310,7 @@ void draw_box(float x, float y, float w, float h, uint32_t color)
         }
     }
     program[offset] = K_END;
-    kehmra_execute(&video, program.data(), program.size());
+    kehmra_execute_lcd(&video, program.data(), program.size(), lcd_pixel, target->canvas_pixels);
 }
 
 void draw_selection(Selection range, size_t row, int baseline)

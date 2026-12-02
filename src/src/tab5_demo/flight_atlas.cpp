@@ -25,9 +25,8 @@ uint16_t rgb565(uint32_t color)
 
 void bake_rect(uint16_t x, uint16_t y, uint16_t w, uint16_t h, uint32_t color)
 {
-    const uint16_t packed = rgb565(color);
     for (unsigned row = y; row < unsigned(y) + h; ++row) {
-        std::fill_n(bake_pixels + row * bake_width + x, w, packed);
+        scene_output::paint_span565(bake_pixels + row * bake_width + x, w, color);
     }
 }
 
@@ -192,6 +191,12 @@ void FlightAtlas::Footer::fillRect(int x, int y, int w, int h, uint32_t color)
     for (int row = std::max(0, x); row < std::min(width, x + w); ++row) {
         std::fill_n(pixels + row * footer_width + left, right - left, pixel);
     }
+}
+
+uint32_t FlightAtlas::Footer::readPixel(int x, int y)
+{
+    if (x < 0 || x >= width || y < footer_top || y >= height) return 0;
+    return scene_output::rgb888(pixels[x * footer_width + height - 1 - y]);
 }
 
 void FlightAtlas::wait_for_copy()

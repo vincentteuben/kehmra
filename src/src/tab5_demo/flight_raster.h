@@ -8,8 +8,8 @@
 
 namespace render_benchmark {
 
-// The benchmark uses opaque paints. Record paint order per scanline,
-// build blocks in internal RAM and copy each block to PSRAM once.
+// Record paint order per scanline, build blocks in internal RAM and copy
+// each block to PSRAM once.
 class RowRaster {
 public:
     void bind(uint16_t* pixels) { pixels_ = pixels; }
@@ -30,13 +30,13 @@ public:
             clear(color);
             return;
         }
-        const uint16_t pixel = rgb565(color);
+        const bool opaque = (color >> 24) == 255;
         if (buffered_ && h <= capacity - used_) {
             for (unsigned row = y; row < unsigned(y) + h; ++row) {
-                if (first_[row] == end || w == canvas_width) first_[row] = used_;
+                if (first_[row] == end || (opaque && w == canvas_width)) first_[row] = used_;
                 else spans_[last_[row]].next = used_;
                 last_[row] = used_;
-                spans_[used_++] = {x, w, pixel, end};
+                spans_[used_++] = {color, x, w, end};
             }
         } else {
             // A more complex frame can overflow the span buffer. Flush the
@@ -46,7 +46,7 @@ public:
 #endif
             flush();
             uint16_t* row = pixels_ + y * canvas_width + x;
-            for (unsigned i = 0; i < h; ++i, row += canvas_width) std::fill_n(row, w, pixel);
+            for (unsigned i = 0; i < h; ++i, row += canvas_width) scene_output::paint_span565(row, w, color);
         }
     }
 
@@ -61,12 +61,12 @@ public:
                 for (int line = 0; line < block_height; ++line) {
                     uint16_t* row = block_ + line * canvas_width;
                     const uint16_t first = first_[top + line];
-                    if (first == end || spans_[first].width != canvas_width) {
+                    if (first == end || spans_[first].width != canvas_width || (spans_[first].color >> 24) != 255) {
                         std::fill_n(row, canvas_width, background);
                     }
                     for (uint16_t at = first; at != end; at = spans_[at].next) {
                         const auto& span = spans_[at];
-                        std::fill_n(row + span.x, span.width, span.color);
+                        scene_output::paint_span565(row + span.x, span.width, span.color);
                     }
                 }
                 uint16_t* destination = pixels_ + top * canvas_width;
@@ -85,7 +85,7 @@ public:
 #endif
 
 private:
-    struct Span { uint16_t x, width, color, next; };
+    struct Span { uint32_t color; uint16_t x, width, next; };
     static constexpr uint16_t end = UINT16_MAX;
     static constexpr uint16_t capacity = 16384;
     static constexpr int block_height = 16;

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "kehmra.h"
+#include "scene_output.h"
 
 namespace match3 {
 namespace {
@@ -72,10 +73,21 @@ struct Art {
     }
 };
 
-uint16_t* target;
+uint32_t* target;
 void paint_span(uint16_t x, uint16_t y, uint16_t count, uint32_t color)
 {
-    std::fill_n(target + y * gem_side + x, count, rgb565(color));
+    auto* row = target + y * gem_side + x;
+    const unsigned alpha = color >> 24;
+    if (alpha == 255) {
+        std::fill_n(row, count, color);
+    } else {
+        const uint32_t mask = alpha * 0x010101u;
+        for (unsigned i = 0; i < count; ++i) {
+            const uint32_t destination = row[i];
+            row[i] = scene_output::blend_channel(destination >> 24, 255, alpha) << 24 |
+                     scene_output::blend_rgb(destination, color, mask);
+        }
+    }
 }
 
 } // namespace
@@ -85,7 +97,7 @@ uint32_t gem_color(int gem)
     return gems[gem].color;
 }
 
-bool raster_gem(int index, uint16_t* pixels)
+bool raster_gem(int index, uint32_t* pixels)
 {
     const Gem& gem = gems[index];
     Point rim[10], table[10];

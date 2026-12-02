@@ -36,7 +36,7 @@ struct Game {
 Game game;
 const Output* output;
 uint16_t* board_base;
-uint16_t* gems_pixels;
+uint32_t* gems_pixels;
 constexpr uint64_t bit(int at) { return uint64_t{1} << at; }
 
 int random_gem()
@@ -228,20 +228,20 @@ void jewel(int gem, float x, float y, float scale_x = 1, float scale_y = 1, int 
     const int h = std::max(1, static_cast<int>(gem_side * scale_y + 0.5f));
     const int left = static_cast<int>(x + 0.5f) - w / 2;
     const int top = static_cast<int>(y + 0.5f) - h / 2;
-    const uint16_t* image = gems_pixels + gem * gem_side * gem_side;
+    const uint32_t* image = gems_pixels + gem * gem_side * gem_side;
     for (int row = std::max(0, -top); row < std::min(h, canvas_side - top); ++row) {
-        const uint16_t* src = image + (row * gem_side / h) * gem_side;
+        const uint32_t* src = image + (row * gem_side / h) * gem_side;
         const int lx = left + (row - h / 2) * skew / h;
         uint16_t* dst = output->canvas_pixels + (top + row) * canvas_side;
         const int end = std::min(w, canvas_side - lx);
-        if (w == gem_side) {
-            for (int col = std::max(0, -lx); col < end; ++col) {
-                if (src[col]) dst[lx + col] = src[col];
-            }
-        } else {
-            for (int col = std::max(0, -lx); col < end; ++col) {
-                const uint16_t color = src[col * gem_side / w];
-                if (color) dst[lx + col] = color;
+        for (int col = std::max(0, -lx); col < end; ++col) {
+            const uint32_t color = src[w == gem_side ? col : col * gem_side / w];
+            const unsigned alpha = color >> 24;
+            if (alpha == 255) dst[lx + col] = rgb565(color);
+            else if (alpha) {
+                const uint32_t base = scene_output::rgb888(dst[lx + col]);
+                const uint32_t remaining = scene_output::blend_rgb(base, 0, alpha * 0x010101u);
+                dst[lx + col] = rgb565((color & 0xffffffu) + remaining);
             }
         }
     }
@@ -376,7 +376,7 @@ bool start(const Output& target)
     output = &target;
     game = Game{};
     board_base = static_cast<uint16_t*>(output->allocate(canvas_side * canvas_side * sizeof(uint16_t)));
-    gems_pixels = static_cast<uint16_t*>(output->allocate(gem_count * gem_side * gem_side * sizeof(uint16_t)));
+    gems_pixels = static_cast<uint32_t*>(output->allocate(gem_count * gem_side * gem_side * sizeof(uint32_t)));
     if (!board_base || !gems_pixels) {
         stop();
         return false;
@@ -404,7 +404,8 @@ void stop()
 {
     std::free(board_base);
     std::free(gems_pixels);
-    board_base = gems_pixels = nullptr;
+    board_base = nullptr;
+    gems_pixels = nullptr;
     output = nullptr;
 }
 

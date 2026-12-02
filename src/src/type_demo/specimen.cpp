@@ -8,7 +8,7 @@
 namespace type_demo {
 namespace {
 
-struct Span { uint16_t x, y, width; };
+struct Span { uint16_t x, y, width; uint8_t alpha; };
 std::vector<Span> sample;
 const Output* output;
 uint64_t last_frame;
@@ -34,12 +34,13 @@ uint32_t spectrum(int step)
 
 void display_span(uint16_t x, uint16_t y, uint16_t count, uint32_t color)
 {
-    output->display.drawFastHLine(x, y, count, gradient ? spectrum(band_offset + y) : color & 0xffffffu);
+    if (gradient) color = (color & 0xff000000u) | spectrum(band_offset + y);
+    output->display.blendHLine(x, y, count, color);
 }
 
-void sample_span(uint16_t x, uint16_t y, uint16_t count, uint32_t)
+void sample_span(uint16_t x, uint16_t y, uint16_t count, uint32_t color)
 {
-    sample.push_back({x, y, count});
+    sample.push_back({x, y, count, static_cast<uint8_t>(color >> 24)});
 }
 
 const video_t display_video{width, height, nullptr, nullptr, display_span, nullptr};
@@ -117,10 +118,16 @@ void animate_sample(int step)
         for (int y : {82, 220}) canvas.fillRect(x, y - 3, 5, 7, 0x60749b);
     }
     for (const auto& span : sample) {
-        canvas.drawFastHLine(span.x + 3, span.y + 4, span.width, 0x33294d);
+        const int x = span.x + 3, y = span.y + 4;
+        if (x < canvas_side && y < canvas_side) {
+            scene_output::paint_span565(output->canvas_pixels + y * canvas_side + x,
+                                        std::min(int(span.width), canvas_side - x),
+                                        uint32_t(span.alpha) << 24 | 0x33294d);
+        }
     }
     for (const auto& span : sample) {
-        canvas.drawFastHLine(span.x, span.y, span.width, spectrum(span.y + step));
+        scene_output::paint_span565(output->canvas_pixels + span.y * canvas_side + span.x,
+                                    span.width, uint32_t(span.alpha) << 24 | spectrum(span.y + step));
     }
     canvas.endWrite();
     output->present_canvas(sample_x, sample_y);
@@ -130,6 +137,7 @@ void animate_sample(int step)
 
 bool start(const Output& target)
 {
+    if (!target.canvas_pixels) return false;
     output = &target;
     last_frame = 0;
     drawing_error = K_OK;
