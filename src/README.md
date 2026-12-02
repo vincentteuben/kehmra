@@ -129,6 +129,23 @@ The built-in font covers ASCII 0x20 through 0x7F and uses `?` for unsupported
 characters. Run `python tools/extract_font.py` from the PlatformIO project root
 to regenerate the font table after editing the atlas.
 
+### Text editor
+
+Build and run the Windows editor with the SDL3 SDK used by the simulator.
+
+```powershell
+pio run -e windows_editor
+.\.pio\build\windows_editor\program.exe
+```
+
+The editor opens with an empty document. Place the caret with a mouse click
+or touchscreen tap. Select text by dragging with the mouse or a finger,
+by holding Shift with the arrow keys, Home, or End, or by pressing Ctrl+A.
+Typing replaces the selection, and Backspace or Delete removes it.
+Enter inserts a line break, Tab inserts four spaces, and Esc closes the
+window. The view scrolls to keep the caret visible. KEHMRA's bundled font
+shows unsupported characters as `?`.
+
 ### Render Flight
 
 The landscape demo flies across six colorful panels of vector text and

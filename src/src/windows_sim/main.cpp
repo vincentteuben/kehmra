@@ -16,6 +16,9 @@ namespace scene = match3;
 #elif defined(KEHMRA_TYPE_DEMO)
 #include "type_demo.h"
 namespace scene = type_demo;
+#elif defined(KEHMRA_TEXT_EDITOR)
+#include "text_editor.h"
+namespace scene = text_editor;
 #else
 #include "crown_demo.h"
 namespace scene = crown_demo;
@@ -24,7 +27,7 @@ namespace scene = crown_demo;
 
 namespace {
 
-#ifdef KEHMRA_RENDER_BENCHMARK
+#if defined(KEHMRA_RENDER_BENCHMARK) || defined(KEHMRA_TEXT_EDITOR)
 constexpr int canvas_width = scene::canvas_width, canvas_height = scene::canvas_height;
 constexpr bool direct_pixels = true;
 #else
@@ -217,7 +220,14 @@ int run()
     std::deque<keyboard_event_t> keys;
     const touch_t touch{scene::width, scene::height, &inputs.queue, read_event<touch_event_t>};
     const keyboard_t keyboard{&keys, read_event<keyboard_event_t>};
+#ifdef KEHMRA_TEXT_EDITOR
+    if (!SDL_StartTextInput(window)) {
+        scene::stop();
+        return error("Start keyboard text input");
+    }
+#else
     SDL_StartTextInput(window);
+#endif
     const uint64_t start_us = SDL_GetTicksNS() / 1000;
     // Rotate the shared portrait framebuffer back to landscape around its center.
     const SDL_FRect bounds{(scene::width - scene::height) / 2.0f,
@@ -233,13 +243,19 @@ int run()
             handle_touch(event, inputs);
             handle_keyboard(event, keys);
         }
+#ifndef KEHMRA_TEXT_EDITOR
         keyboard_event_t key;
         while (keyboard.read_event(keyboard.context, &key)) {
-            if (key.type == KEY_DOWN && key.key == SDL_SCANCODE_ESCAPE) running = false;
+            if (key.type == KEY_DOWN && key.key == KEY_SCAN_ESCAPE) running = false;
         }
+#endif
         if (!running) break;
         const uint64_t frame_us = SDL_GetTicksNS() / 1000;
+#ifdef KEHMRA_TEXT_EDITOR
+        if (!scene::render(frame_us - start_us, touch, keyboard)) break;
+#else
         scene::render(frame_us - start_us, touch);
+#endif
         const bool uploaded = SDL_UpdateTexture(texture.get(), nullptr, screen->pixels, screen->pitch);
         const bool drawn = uploaded && (direct_pixels
             ? SDL_RenderTexture(renderer, texture.get(), nullptr, nullptr)
