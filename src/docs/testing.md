@@ -4,6 +4,8 @@
 
 On Windows, run `pio run -e windows_x86` and `pio test -e windows_x86`. This default environment installs its own MinGW/GCC compiler through PlatformIO. The `native` environment uses the system compiler instead, and is suitable for Linux/macOS or a Windows host where GCC is already on PATH.
 
+The repository's `.gitattributes` marks `.bin` fixtures and `.ppm` reference images as binary so Windows checkouts preserve their exact bytes even when `core.autocrlf` is enabled. The Windows build also enables MinGW's C99 printf support for `%zu` size values.
+
 `pio test -e native` runs the Unity C tests. `python tools/run_tests.py` runs the same C test functions with a standalone adapter and then the Python loader integration checks. Run from the repository's `src` folder, which contains `platformio.ini`; C tests also search parent directories for fixtures when executed from the PlatformIO build directory. No Python or image libraries are needed to run the C tests.
 
 ## Continuous integration

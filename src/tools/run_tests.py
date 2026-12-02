@@ -48,6 +48,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--cc',default=os.environ.get('CC','gcc'));p.add_argument('--sanitize',action='store_true');p.add_argument('--skip-loader',action='store_true');args=p.parse_args()
     build=ROOT/'build';build.mkdir(exist_ok=True);ext='.exe' if os.name=='nt' else '';exe=build/('kehmra'+ext);test=build/('test_vm'+ext)
     flags=['-std=c99','-Wall','-Wextra','-Werror','-ffp-contract=off','-O2','-Iinclude']
+    if os.name=='nt':flags+=['-D__USE_MINGW_ANSI_STDIO=1']
     if args.sanitize:flags+=['-O1','-g','-fno-omit-frame-pointer','-fsanitize=address,undefined']
     cc=shlex.split(args.cc,posix=os.name!='nt')
     for source,dest in [('src/main.c',exe),('test/test_vm/test_vm.c',test)]:run([*cc,*flags,source,'-lm','-o',dest])
