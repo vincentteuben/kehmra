@@ -1,0 +1,52 @@
++ clang -std=c99 -Wall -Wextra -Werror -ffp-contract=off -O2 -Iinclude -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined src/main.c -lm -o /mnt/data/kehmra/build/kehmra
++ clang -std=c99 -Wall -Wextra -Werror -ffp-contract=off -O2 -Iinclude -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined test/test_vm/test_vm.c -lm -o /mnt/data/kehmra/build/test_vm
++ /mnt/data/kehmra/build/test_vm
+PASS test_clear
+PASS test_pixel
+PASS test_line
+PASS test_line_diagonal
+PASS test_rectangle
+PASS test_circle
+PASS test_ellipse
+PASS test_polyline
+PASS test_polygon
+PASS test_concave
+PASS test_quadratic
+PASS test_cubic
+PASS test_filled_path
+PASS test_evenodd
+PASS test_nonzero
+PASS test_nonzero_hole
+PASS test_clipping
+PASS test_viewbox
+PASS test_state
+PASS test_alpha
+PASS test_open_fill
+PASS test_closed_stroke
+PASS test_empty
+PASS test_path_lifetime
+logo: 4096x4096, 72.340 ms CPU, 13693 spans, 0 pixel calls, 0 differing pixels
+PASS test_logo_4096
+independent logo: 1248 differing binary pixels; IoU 0.99975076
+PASS test_logo_independent_oracle
+PASS test_pixel_backend
+PASS test_span_only_backend
+PASS test_unknown_opcode
+PASS test_truncated
+PASS test_truncated_poly
+PASS test_missing_end
+PASS test_trailing_data
+PASS test_invalid_bool
+PASS test_invalid_rule
+PASS test_invalid_path
+PASS test_close_without_move
+PASS test_nan
+PASS test_infinity
+PASS test_negative_width
+PASS test_invalid_viewbox
+PASS test_geometry_limit
+PASS test_negative_radius
+PASS test_invalid_video
+PASS test_reset_between_executions
+PASS test_all_logo_prefixes
+46 tests, 0 failures

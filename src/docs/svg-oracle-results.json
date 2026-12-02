@@ -1,0 +1,119 @@
+[
+  {
+    "name": "circle",
+    "pixels": 4096,
+    "different_binary_pixels": 15,
+    "intersection_over_union": 0.9892550143266475,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "closed_stroke",
+    "pixels": 4096,
+    "different_binary_pixels": 0,
+    "intersection_over_union": 1.0,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "concave",
+    "pixels": 4096,
+    "different_binary_pixels": 28,
+    "intersection_over_union": 0.9881002974925627,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "cubic",
+    "pixels": 4096,
+    "different_binary_pixels": 1,
+    "intersection_over_union": 0.9969879518072289,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "ellipse",
+    "pixels": 4096,
+    "different_binary_pixels": 2,
+    "intersection_over_union": 0.9981785063752276,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "evenodd",
+    "pixels": 4096,
+    "different_binary_pixels": 0,
+    "intersection_over_union": 1.0,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "filled_path",
+    "pixels": 4096,
+    "different_binary_pixels": 3,
+    "intersection_over_union": 0.998282770463652,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "line",
+    "pixels": 4096,
+    "different_binary_pixels": 0,
+    "intersection_over_union": 1.0,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "line_diagonal",
+    "pixels": 4096,
+    "different_binary_pixels": 3,
+    "intersection_over_union": 0.985781990521327,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "nonzero",
+    "pixels": 4096,
+    "different_binary_pixels": 0,
+    "intersection_over_union": 1.0,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "nonzero_hole",
+    "pixels": 4096,
+    "different_binary_pixels": 0,
+    "intersection_over_union": 1.0,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "open_fill",
+    "pixels": 4096,
+    "different_binary_pixels": 0,
+    "intersection_over_union": 1.0,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "polygon",
+    "pixels": 4096,
+    "different_binary_pixels": 2,
+    "intersection_over_union": 0.9988179669030733,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "polyline",
+    "pixels": 4096,
+    "different_binary_pixels": 0,
+    "intersection_over_union": 1.0,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "quadratic",
+    "pixels": 4096,
+    "different_binary_pixels": 1,
+    "intersection_over_union": 0.99644128113879,
+    "outside_3_pixel_boundary": 0
+  },
+  {
+    "name": "rectangle",
+    "pixels": 4096,
+    "different_rgb_pixels": 0
+  },
+  {
+    "name": "logo",
+    "pixels": 16777216,
+    "different_binary_pixels": 1248,
+    "intersection_over_union": 0.9997507597035957,
+    "outside_3_pixel_boundary": 2
+  }
+]
