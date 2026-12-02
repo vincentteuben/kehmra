@@ -107,6 +107,17 @@ to launch an energy pulse. Nearby crown points move as the wave reaches them.
 Press Escape to close the simulator. The Tab5 touchscreen triggers the same
 effect with a tap.
 
+### Snow Cammo
+
+`linux_cammo` generates an endless snow-camouflage field of overlapping spots
+in four shades of gray. The camera glides across the field, gradually changing
+direction and speed. Press F11 to toggle fullscreen or Escape to exit.
+
+```sh
+pio run -e linux_cammo
+./.pio/build/linux_cammo/program
+```
+
 ### Prism Garden
 
 Prism Garden is an original portrait match-three game with six faceted gems
