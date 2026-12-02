@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="95.511909mm"
+   height="136.26042mm"
+   viewBox="0 0 95.511909 136.26042"
+   version="1.1"
+   id="svg1"
+   inkscape:version="1.4.3 (0d15f75, 2025-12-25)"
+   sodipodi:docname="prometheus1_logo.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="namedview1"
+     pagecolor="#ffffff"
+     bordercolor="#000000"
+     borderopacity="0.25"
+     inkscape:showpageshadow="2"
+     inkscape:pageopacity="0.0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="mm"
+     inkscape:zoom="0.78840488"
+     inkscape:cx="396.36995"
+     inkscape:cy="561.25984"
+     inkscape:window-width="1920"
+     inkscape:window-height="1129"
+     inkscape:window-x="-8"
+     inkscape:window-y="-8"
+     inkscape:window-maximized="1"
+     inkscape:current-layer="layer1" />
+  <defs
+     id="defs1" />
+  <g
+     inkscape:label="Laag 1"
+     inkscape:groupmode="layer"
+     id="layer1">
+    <path
+       style="fill:#060606;stroke:none;stroke-width:0.264583"
+       d="m 40.146871,0 c -0.70036,3.220747 0.66463,6.987646 0.51884,10.318751 -0.28892,6.594475 -1.94362,13.132068 -4.84716,19.050008 -5.53165,11.27495 -15.22598,19.55403 -22.79147,29.368747 -11.0635595,14.35285 -17.4072095,34.77683 -9.4937795,52.122914 2.30531,5.05301 5.40967,9.3681 9.1855395,13.41437 4.85245,5.19986 10.99158,8.35078 17.37386,11.19188 -0.62495,-3.03292 -5.0501,-5.75469 -6.54314,-8.73125 -2.79797,-5.57795 -3.72375,-11.85334 -2.42094,-17.99167 0.44979,-2.11931 1.58591,-4.00234 2.08491,-6.08541 3.50997,2.8186 4.90273,7.04082 9.78959,8.20208 0.41645,-1.51792 -0.34952,-2.74929 -0.62998,-4.23334 -0.49186,-2.6019 -0.85195,-5.28425 -0.66913,-7.937494 0.55669,-8.08619 4.96676,-15.47759 10.14254,-21.47623 1.86213,-2.15794 3.7375,-4.59528 6.23782,-6.04044 -0.004,6.14019 -0.002,11.20617 3.3729,16.66875 6.57622,10.64419 18.92353,18.757634 16.34781,33.072914 -0.68791,3.82429 -2.55905,7.47713 -5.19244,10.31875 -1.58353,1.70868 -3.79757,3.0308 -5.00327,5.02709 5.75468,-0.84614 11.73188,-4.09814 16.40416,-7.43268 15.13152,-10.7987 23.49368,-29.359224 21.0902,-47.865234 -0.81491,-6.27248 -2.9964,-12.07506 -5.74437,-17.72709 -2.00765,1.02632 -3.17896,4.25689 -4.46113,6.08542 -3.04748,4.34605 -9.71524,11.46413 -15.6472,10.84792 1.65391,-6.18702 3.41127,-12.06844 3.69385,-18.52084 C 73.690741,44.613519 65.920191,29.683609 55.907831,16.427715 51.765781,10.943696 46.163761,3.477948 40.146871,0 Z"
+       id="path1977"
+       inkscape:export-filename="icon_flame.png"
+       inkscape:export-xdpi="2.1274831"
+       inkscape:export-ydpi="2.1274831" />
+  </g>
+</svg>
