@@ -79,6 +79,28 @@ pio run -e tab5 -t upload
 The build produces `.pio/build/tab5/firmware.bin`. Connect the Tab5 over USB
 for upload.
 
+For the full-screen color demo, use `pio run -e tab5_demo -t upload`. It
+precomputes animated crown poses with KEHMRA at startup, then cycles the
+colors, orbiting light trails, and side ribbons in real time. The demo logs
+its measured frame rate over USB serial at 115200 baud.
+
+### Windows simulator
+
+Extract the [SDL3 MinGW development SDK](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22)
+and point `SDL3_ROOT` to the extracted folder containing `i686-w64-mingw32`.
+The simulator target copies `SDL3.dll` next to the executable at build time.
+
+```powershell
+$env:SDL3_ROOT = 'C:\path\to\SDL3-3.4.22'
+pio run -e windows_sim
+.\.pio\build\windows_sim\program.exe
+```
+
+The simulator presents the same Tab5 demo at 1280×720. Left-click anywhere
+to launch an energy pulse. Nearby crown points move as the wave reaches them.
+Press Escape to close the simulator. The Tab5 touchscreen triggers the same
+effect with a tap.
+
 ## Render the original logo
 
 The binary is already included; to compile the original SVG yourself:
