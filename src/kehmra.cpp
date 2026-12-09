@@ -42,7 +42,7 @@ struct KehmraContext {
  Display* display; int w,h; KehmraStatus err;
  float scale,ox,oy,width; uint32_t fill,stroke; int fe,se,rule;
  k_path path; k_edges edges; k_hit* hits; size_t hit_capacity;
- int16_t* coverage; int coverage_row, coverage_first, coverage_end;
+ int16_t* coverage; uint32_t* coverage_blocks; int coverage_row, coverage_first, coverage_end;
 };
 using KehmraContext = KehmraContext;
 static void k_fail(KehmraContext *m,KehmraStatus e){if(m->err==KehmraStatus::ok)m->err=e;}
@@ -177,11 +177,21 @@ static void k_span(KehmraContext* m,int y,int x0,int x1,uint32_t color) {
     if(sa==255){m->display->fill_span(x0,y,x1-x0,rgba(color));return;}
     if(!sa)return;
     const uint32_t src=rgba(color);
+    const unsigned sw=sa*255u, inverse=255u-sa;
     for(int x=x0;x<x1;++x){
         uint32_t dst=m->display->get_pixel(x,y);
         const unsigned da=dst&255u;
         if(!da){m->display->set_pixel(x,y,src);continue;}
-        unsigned sw=sa*255u, dw=da*(255u-sa), total=sw+dw;
+        if(da==255){
+            uint32_t out=255;
+            for(unsigned shift=8;shift<=24;shift+=8){
+                unsigned v=((src>>shift)&255)*sa+((dst>>shift)&255)*inverse+127;
+                // Exact floor(v/255) for 0 <= v <= 65152.
+                out|=((v+1+(v>>8))>>8)<<shift;
+            }
+            m->display->set_pixel(x,y,out);continue;
+        }
+        unsigned dw=da*inverse, total=sw+dw;
         uint32_t out=(total+127)/255;
         for(unsigned shift=8;shift<=24;shift+=8)
             out|=((((src>>shift)&255)*sw+((dst>>shift)&255)*dw+total/2)/total)<<shift;
@@ -195,11 +205,17 @@ static void k_coverage_flush(KehmraContext* m,uint32_t color){
     const uint32_t rgb=color&0xffffffu;
     int x=first;
     while(x<end){
-        // A zero block in the difference array keeps coverage constant.
-        if((x&7)==0 && end-x>=8){
-            uint32_t words[4];
-            memcpy(words,m->coverage+x,sizeof words);
-            if(!(words[0]|words[1]|words[2]|words[3])){x+=8;continue;}
+        // Skip directly to the next block with a possible coverage change.
+        // Each bitmap bit represents eight difference-array entries.
+        if((x&7)==0){
+            unsigned block=unsigned(x)>>3, word=block>>5;
+            uint32_t bits=m->coverage_blocks[word]&(~uint32_t(0)<<(block&31));
+            if(!bits){
+                int next=int((word+1)*256u);
+                x=next<end?next:end;continue;
+            }
+            int next=int((word*32u+unsigned(__builtin_ctz(bits)))*8u);
+            if(next>x){x=next<end?next:end;continue;}
         }
         samples+=m->coverage[x];
         unsigned mask=(samples*alpha+K_GRID*K_GRID/2)/(K_GRID*K_GRID);
@@ -211,6 +227,7 @@ static void k_coverage_flush(KehmraContext* m,uint32_t color){
     }
     if(run)k_span(m,m->coverage_row,start,end,rgb|(run<<24));
     memset(m->coverage+first,0,(size_t)(end-first+1)*sizeof *m->coverage);
+    memset(m->coverage_blocks+(first>>8),0,size_t((end>>8)-(first>>8)+1)*sizeof(uint32_t));
     m->coverage_first=m->coverage_end=0;
 }
 static void k_cover_span(KehmraContext *m, int y, int x0, int x1, uint32_t color)
@@ -230,6 +247,8 @@ static void k_cover_span(KehmraContext *m, int y, int x0, int x1, uint32_t color
     coverage[first + 1] += (int16_t)left;
     coverage[last] -= (int16_t)right;
     coverage[last + 1] -= (int16_t)(step - right);
+    const int changed[]={first,first+1,last,last+1};
+    for(int i:changed)m->coverage_blocks[i>>8]|=uint32_t(1)<<((i>>3)&31);
 }
 static int k_edge_start_cmp(const void *a, const void *b)
 {
@@ -281,7 +300,8 @@ static void k_scan(KehmraContext *m, k_edges *edges, int rule, uint32_t color)
     if (!m->coverage) {
         const int step = K_GRID;
         m->coverage = (int16_t *)calloc((size_t)(width / step + 1), sizeof *m->coverage);
-        if (!m->coverage) {
+        m->coverage_blocks=(uint32_t*)calloc(size_t(m->w/256+1),sizeof(uint32_t));
+        if (!m->coverage || !m->coverage_blocks) {
             k_fail(m, KehmraStatus::out_of_memory);
             
             return;
@@ -416,7 +436,7 @@ static void k_draw(KehmraContext *m, k_path *path, int allow_fill)
     
     k_scan(m, edges, 0, m->stroke);
 }
-static void k_free_raster(KehmraContext *m){free(m->edges.e);free(m->hits);free(m->coverage);}
+static void k_free_raster(KehmraContext *m){free(m->edges.e);free(m->hits);free(m->coverage);free(m->coverage_blocks);
 
 static void k_draw_rect(KehmraContext *m, k_path *path, float x, float y, float w, float h)
 {
