@@ -1,9 +1,13 @@
 Import("env")
 from pathlib import Path
 
+if env["PIOENV"] == "tab5":
+    xml = Path(env.subst("$PROJECT_LIBDEPS_DIR")) / env["PIOENV"] / "tinyxml2"
+    env.Append(CPPPATH=[str(xml)])
+
 if "test" in env["BUILD_TYPE"]:
     if env["PIOENV"] == "tab5":
-        env.Replace(SRC_FILTER=["+<src/kehmra.cpp>"])
+        env.Replace(SRC_FILTER=["+<src/kehmra.cpp>", "+<platformio/tinyxml2.cpp>"])
     else:
         env.Replace(SRC_FILTER=["+<src/kehmra.cpp>", "+<test/RGBA8888/*.cpp>", "+<test/svg_edges.cpp>", "+<platformio/stb_png.cpp>", "+<platformio/gtest.cpp>"])
     rasta = Path(env.subst("$PROJECT_LIBDEPS_DIR")) / env["PIOENV"] / "rasta"
