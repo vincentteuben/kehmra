@@ -1,0 +1,43 @@
+name: PNG migration preparation
+on: [push]
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release
+      - run: python3 -m pip install Pillow
+      - name: Convert legacy references and render crown
+        run: |
+          cat > /tmp/crown.cpp <<'EOF'
+          #include "kehmra.h"
+          #include <fstream>
+          #include <vector>
+          #include <iterator>
+          class Frame: public Display {
+              std::vector<uint32_t> b;
+          public:
+              Frame():Display(512,512,PixelFormat::RGBA8888),b(512*512,0xffffffff){}
+              void set_pixel(int x,int y,uint32_t c)override{if(x>=0&&y>=0&&x<512&&y<512)b[y*512+x]=c;}
+              uint32_t get_pixel(int x,int y)const override{return b[y*512+x];}
+              const void* pixels()const override{return nullptr;}
+              void save(){std::ofstream f("/tmp/crown.ppm",std::ios::binary);f<<"P6\n512 512\n255\n";for(auto c:b){f.put(char(c>>24));f.put(char(c>>16));f.put(char(c>>8));}}
+          };
+          int main(){std::ifstream f("design/crown.svg");std::string xml((std::istreambuf_iterator<char>(f)),{});auto a=xml.find("<sodipodi:namedview");if(a!=std::string::npos){auto z=xml.find("/>",a);xml.erase(a,z-a+2);}Frame d;Kehmra k(d);if(k.render_svg(xml.data(),xml.size())!=KehmraStatus::ok)return 1;d.save();}
+          EOF
+          c++ -std=c++11 -Iinclude -Ibuild/_deps/rasta-src/include /tmp/crown.cpp build/libkehmra.a build/_deps/tinyxml2-build/libtinyxml2.a -o /tmp/crown
+          /tmp/crown
+          python3 - <<'PY'
+          from PIL import Image
+          import base64,io,pathlib
+          for p in [pathlib.Path('/tmp/crown.ppm'),*pathlib.Path('test/RGBA8888/reference').rglob('*.ppm')]:
+              im=Image.open(p).convert('RGBA')
+              out=io.BytesIO();im.save(out,format='PNG',optimize=True)
+              data=base64.b64encode(out.getvalue()).decode()
+              print('PNG_BEGIN '+p.stem)
+              for i in range(0,len(data),2000): print('PNG_DATA '+data[i:i+2000])
+              print('PNG_END '+p.stem)
+          PY
