@@ -1,3 +1,5 @@
+<p align="center"><img src="test/RGBA8888/acceptance.png" width="320" alt="KEHMRA crown"></p>
+
 # KEHMRA
 
 Portable C++ SVG renderer, using RASTA's read-only Display ABI. No bytecode, virtual machine, platform demo or embedded font interpreter.
@@ -23,4 +25,4 @@ Root viewBox or numeric width/height, xMidYMid meet, groups, paths (M/L/H/V/Q/T/
 ```sh
 ./build.sh
 ```
-CMake fetches pinned RASTA (c614e76c3ce530ec45152298b553bc685d46770a) and TinyXML2. Use -DRASTA_SOURCE_DIR=/path/to/rasta for an existing checkout. RASTA is never changed. The test runner renders the existing SVG fixtures and logo against the unchanged legacy PPMs, including the 4096x4096 logo. Legacy VM-only reference images are retained under test/RGBA8888/reference, but are no longer VM tests.
+CMake fetches pinned RASTA (c614e76c3ce530ec45152298b553bc685d46770a) and TinyXML2. Use -DRASTA_SOURCE_DIR=/path/to/rasta for an existing checkout. RASTA is never changed. Tests use GoogleTest and RASTA's pinned PNG comparison and memory display helpers. Each visual test has its own .cpp and adjacent PNG reference in test/RGBA8888. Existing SVG golden pixels were losslessly converted from PPM; the 4096x4096 logo is retained. The colored crown (design/crown.svg) is the new 512x512 acceptance reference. Old VM-only fixtures remain available in Git history. Run ctest --test-dir build -C Release --output-on-failure.
