@@ -302,8 +302,9 @@ static void k_scan(KehmraContext *m, k_edges *edges, int rule, uint32_t color)
         m->coverage = (int16_t *)calloc((size_t)(width / step + 1), sizeof *m->coverage);
         m->coverage_blocks=(uint32_t*)calloc(size_t(m->w/256+1),sizeof(uint32_t));
         if (!m->coverage || !m->coverage_blocks) {
+            free(m->coverage);free(m->coverage_blocks);
+            m->coverage=nullptr;m->coverage_blocks=nullptr;
             k_fail(m, KehmraStatus::out_of_memory);
-            
             return;
         }
     }
