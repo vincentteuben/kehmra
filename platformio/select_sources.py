@@ -9,7 +9,7 @@ if "test" in env["BUILD_TYPE"]:
     if env["PIOENV"] == "tab5":
         env.Replace(SRC_FILTER=["+<src/kehmra.cpp>", "+<platformio/tinyxml2.cpp>"])
     else:
-        env.Replace(SRC_FILTER=["+<src/kehmra.cpp>", "+<test/RGBA8888/*.cpp>", "+<test/svg_edges.cpp>", "+<platformio/stb_png.cpp>", "+<platformio/gtest.cpp>"])
+        env.Replace(SRC_FILTER=["+<src/kehmra.cpp>", "+<test/RGBA8888/*.cpp>", "+<test/svg_edges.cpp>", "+<test/vector_text.cpp>", "+<platformio/stb_png.cpp>", "+<platformio/gtest.cpp>"])
     rasta = Path(env.subst("$PROJECT_LIBDEPS_DIR")) / env["PIOENV"] / "rasta"
     env.Append(CPPPATH=[str(rasta / "include"), str(rasta / "test"), str(rasta / "test" / "vendor")])
     if env["PIOENV"] != "tab5":
