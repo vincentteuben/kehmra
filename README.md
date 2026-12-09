@@ -1,50 +1,26 @@
-<p align="center">
-  <img src="design/khemra_color.svg" alt="KEHMRA logo" width="220">
-</p>
-
 # KEHMRA
 
-**A portable 2D graphics virtual machine in C99.**
+Portable C++ SVG renderer, using RASTA's read-only Display ABI. No bytecode, virtual machine, platform demo or embedded font interpreter.
 
-[![Tests](https://github.com/vincentteuben/kehmra/actions/workflows/tests.yml/badge.svg)](https://github.com/vincentteuben/kehmra/actions/workflows/tests.yml)
-
-KEHMRA executes compact bytecode to draw vector graphics through a hardware-independent video interface. The single-header runtime has no third-party runtime dependencies. An offline Python compiler converts a supported subset of SVG into bytecode.
-
-## Features
-
-- 24 bytecode opcodes for shapes, paths, text, paint, and drawing state.
-- Lines, rectangles, circles, ellipses, polygons, and quadratic and cubic curves.
-- Solid ARGB paint, alpha blending, both fill rules, framebuffer clipping, and aspect-preserving viewBox mapping.
-- Pixel-exact visual regression tests, an independent logo oracle, and SVG loader integration checks.
-
-The bytecode ABI is **v1.0**. The SVG compiler supports a defined subset, including plain text with the built-in ASCII font. See the [full documentation](src/README.md#scope) for details.
-
-## Get started
-
-Open **`src/`** as the PlatformIO project; its configuration is **[`src/platformio.ini`](src/platformio.ini)**.
-
-From `src/`, build the crown animation with `pio run -e linux`, `pio run -e windows_x86`, or `pio run -e TAB5`. The desktop targets require the SDL3 development files. The [build instructions](src/README.md#quick-start-platformio--vs-code) show how to configure SDL3, start the desktop app, and run the Unity tests.
-
-With Python 3 and GCC, the same test suite can run without PlatformIO:
-
-```sh
-cd src
-python3 tools/run_tests.py
+```cpp
+#include "kehmra.h"
+// Display& display: your RGBA8888 RASTA display implementation.
+Kehmra svg(display);
+display.clear(0xFFFFFFFF);
+const char image[] = "<svg viewBox='0 0 64 64'><circle cx='32' cy='32' r='20' fill='red'/></svg>";
+auto status = svg.render_svg(image, sizeof(image)-1);
 ```
 
-GitHub Actions runs the complete test suite on every push and pull request with GCC, Clang, and Clang with AddressSanitizer and UndefinedBehaviorSanitizer.
+Direct API: begin_path, move_to, line_to, quadratic_to, cubic_to, close_path, draw_path; line, rect, ellipse and circle. Paint is passed explicitly. SVG input is parsed directly using TinyXML2 10.0.0. No offline compilation is needed.
 
-## Render the crown
+## Pixels
+RGBA8888 (32 bits), straight alpha, numeric value 0xRRGGBBAA; byte storage is owned by Display (RASTA specifies big-endian byte order). Red is 0xFF0000FF, transparent black 0x00000000. Source-over alpha, 6x6 coverage; opaque spans use Display's accelerated fill_span/fill_rect. Other display formats are rejected. An ESP32 display may convert to RGB565 at presentation time; a full 1280x720 RGBA buffer uses 3.52 MiB.
 
-From `src/`, run `python tools/render_crown.py --open`. This builds the host CLI, compiles the original `design/crown.svg`, renders it with KEHMRA at **1280×720**, and writes `src/build/crown.png` and `src/build/crown.ppm`. Use `--cc gcc` to build directly with an installed GCC. On Windows, `--open` displays the PNG in your image viewer.
+## SVG subset
+Root viewBox or numeric width/height, xMidYMid meet, groups, paths (M/L/H/V/Q/T/C/S/A/Z, relative and absolute), line, rect, circle, ellipse, polygon/polyline, solid colors, fill/stroke opacity, nonzero/evenodd, round joins/caps, inherited style and similarity transforms. Transformed ellipses, rounded rectangles, gradients, filters, masks, clipping, CSS classes, text, complex opacity and other features are not supported. Errors are returned; partial drawing is possible. The existing polygon scanline and Bézier algorithms remain inside KEHMRA because RASTA currently lacks generic polygon fills. TinyXML2 and standard C++ containers allocate memory; ESP32 hardware performance is not yet verified.
 
-## Documentation and design
-
-- [Usage and runtime integration](src/README.md)
-- [Architecture](src/KEHMRA.md)
-- [Bytecode reference](src/docs/bytecode.md)
-- [Testing and visual references](src/docs/testing.md)
-- [Verification evidence](src/docs/verification.md)
-- [Original SVG logos and designs](design/)
-
-The source project, tools, fixtures, and reference images live in `src/`. Original artwork lives in `design/`.
+## Build and tests
+```sh
+./build.sh
+```
+CMake fetches pinned RASTA (c614e76c3ce530ec45152298b553bc685d46770a) and TinyXML2. Use -DRASTA_SOURCE_DIR=/path/to/rasta for an existing checkout. RASTA is never changed. The test runner renders the existing SVG fixtures and logo against the unchanged legacy PPMs, including the 4096x4096 logo. Legacy VM-only reference images are retained under test/RGBA8888/reference, but are no longer VM tests.
