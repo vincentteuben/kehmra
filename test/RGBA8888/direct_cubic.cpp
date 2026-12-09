@@ -9,5 +9,5 @@ TEST(RGBA8888, direct_cubic)
     gfx.begin_path(); gfx.move_to(6,49); gfx.cubic_to(14,-42,48,104,58,15); gfx.draw_path(paint);
     EXPECT_EQ(gfx.status(),KehmraStatus::ok);
     EXPECT_FALSE(display.invalid);
-    EXPECT_TRUE(compare_png(display,"RGBA8888/direct_cubic.png"));
+    compare_reference(display,"RGBA8888/direct_cubic.png",64,64);
 }

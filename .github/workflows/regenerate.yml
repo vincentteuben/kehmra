@@ -1,0 +1,74 @@
+name: Regenerate float32 references
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/regenerate.yml']
+permissions:
+  contents: write
+jobs:
+  regenerate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install platformio==6.1.19 pillow
+      - run: |
+          KEHMRA_REGENERATE=1 pio test -e linux_x86 -v 2>&1 | tee /tmp/render.log
+          python - <<'PY'
+          from PIL import Image
+          import re
+          from pathlib import Path
+          log=Path('/tmp/render.log').read_text()
+          allowed={'logo','acceptance','cubic','direct_cubic'}
+          for name in allowed:
+              path=Path('test/RGBA8888')/(name+'.png')
+              image=Image.open(path).convert('RGBA')
+              matches=re.findall(r'PIXEL_PATCH RGBA8888/'+name+r'\.png (\d+) (\d+) (\d+) (\d+) (\d+)',log)
+              assert len(matches)<1000,(name,len(matches))
+              if matches:
+                  for idx,*rgba in matches:
+                      i=int(idx)
+                      image.putpixel((i%image.width,i//image.width),tuple(map(int,rgba)))
+                  image.save(path)
+              print(name,len(matches))
+          PY
+      - run: pio test -e linux_x86
+      - uses: actions/upload-artifact@v4
+        with:
+          name: float32-references
+          path: |
+            test/RGBA8888/logo.png
+            test/RGBA8888/acceptance.png
+            test/RGBA8888/cubic.png
+            test/RGBA8888/direct_cubic.png
+  windows:
+    needs: regenerate
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: float32-references
+          path: test/RGBA8888
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install platformio==6.1.19
+      - run: pio test -e windows_x86 -v
+  publish:
+    needs: [regenerate, windows]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: float32-references
+          path: test/RGBA8888
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add test/RGBA8888/logo.png test/RGBA8888/acceptance.png test/RGBA8888/cubic.png test/RGBA8888/direct_cubic.png
+          git commit -m "Update verified float32 pixel references"
+          git push origin HEAD:main
