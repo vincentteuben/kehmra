@@ -437,7 +437,7 @@ static void k_draw(KehmraContext *m, k_path *path, int allow_fill)
     
     k_scan(m, edges, 0, m->stroke);
 }
-static void k_free_raster(KehmraContext *m){free(m->edges.e);free(m->hits);free(m->coverage);free(m->coverage_blocks);
+static void k_free_raster(KehmraContext *m){free(m->edges.e);free(m->hits);free(m->coverage);free(m->coverage_blocks);}
 
 static void k_draw_rect(KehmraContext *m, k_path *path, float x, float y, float w, float h)
 {
