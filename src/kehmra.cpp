@@ -33,7 +33,11 @@ typedef struct {
 } k_edge;
 typedef struct { int x, d; } k_hit;
 typedef struct { k_edge *e; size_t n,cap; } k_edges;
-static constexpr int K_GRID = 6;
+#ifndef KEHMRA_AA_GRID
+#define KEHMRA_AA_GRID 6
+#endif
+static constexpr int K_GRID = KEHMRA_AA_GRID;
+static_assert(K_GRID >= 1 && K_GRID <= 6, "KEHMRA_AA_GRID must be 1..6");
 struct KehmraContext {
  Display* display; int w,h; KehmraStatus err;
  float scale,ox,oy,width; uint32_t fill,stroke; int fe,se,rule;
