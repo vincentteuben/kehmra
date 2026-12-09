@@ -606,7 +606,7 @@ bool path_data(SvgPath& s,const char* d){
 }
 S walk(Kehmra& k,const XMLElement* e,Props style,Matrix m,bool root,unsigned depth){
     if(depth>64)return S::limit;
-    std::string tag=e->Name();if(tag=="title"||tag=="desc"||tag=="metadata")return S::ok;
+    std::string tag=e->Name();if(tag=="title"||tag=="desc"||tag=="metadata"||tag=="sodipodi:namedview")return S::ok;
     if(tag=="defs")return e->FirstChildElement()?S::unsupported:S::ok;
     Props a;if(!declarations(e,a))return S::invalid_svg;
     if(a["display"]=="none"||a["visibility"]=="hidden")return S::ok;
