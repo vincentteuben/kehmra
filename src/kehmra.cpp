@@ -651,3 +651,37 @@ KehmraStatus Kehmra::render_svg(const char* xml,size_t size){
     Props style{{"fill","black"},{"stroke","none"},{"stroke-width","1"},{"fill-rule","nonzero"},{"fill-opacity","1"},{"stroke-opacity","1"},{"stroke-linecap","butt"},{"stroke-linejoin","miter"}};
     S result=walk(*this,root,style,Matrix{},true,0);reset_view_box();return context_->err=result;
 }
+
+#include "vector_font.inc"
+
+float Kehmra::text_width(const char* value,float size){
+    if(!value||!isfinite(size)||size<=0)return 0;
+    size_t width=0,line=0;
+    for(;*value;++value){if(*value=='\n'){if(line>width)width=line;line=0;}else ++line;}
+    return float(line>width?line:width)*size;
+}
+KehmraStatus Kehmra::text(float x,float y,const char* value,float size,uint32_t color){
+    begin_path();
+    if(status()!=S::ok)return status();
+    if(!value||!isfinite(x)||!isfinite(y)||!isfinite(size)||size<=0){
+        k_fail(context_,S::invalid_argument);return status();
+    }
+    const float left=x,scale=size/32.f;
+    KehmraPaint paint;paint.fill=color;
+    for(;*value;++value){
+        unsigned ch=static_cast<unsigned char>(*value);
+        if(ch=='\n'){x=left;y+=size*1.25f;continue;}
+        if(ch<32||ch>126)ch='?';
+        const char* outline=k_glyphs[ch-32];
+        if(outline){
+            begin_path();
+            Matrix matrix;matrix.a=matrix.d=scale;matrix.e=x;matrix.f=y;
+            SvgPath glyph{*this,matrix};
+            if(!path_data(glyph,outline)){k_fail(context_,S::invalid_path);return status();}
+            draw_path(paint);
+            if(status()!=S::ok)return status();
+        }
+        x+=size;
+    }
+    return status();
+}

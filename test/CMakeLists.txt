@@ -8,7 +8,7 @@ if(NOT GTest_FOUND)
 endif()
 add_executable(test_kehmra
     "${RASTA_SOURCE_DIR}/test/vendor/stb_png.c"
-    svg_edges.cpp
+    svg_edges.cpp vector_text.cpp
     RGBA8888/circle.cpp
     RGBA8888/closed_stroke.cpp
     RGBA8888/concave.cpp

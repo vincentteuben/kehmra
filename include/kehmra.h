@@ -36,6 +36,10 @@ public:
     // xMidYMid meet. Coordinates map to the entire display.
     void view_box(float x, float y, float w, float h);
     void reset_view_box();
+    // ASCII vector text: x is left edge, y is baseline, size is nominal em height.
+    // Fixed 32-unit advance, scaled by size; unsupported bytes use '?'.
+    static float text_width(const char* value,float size);
+    KehmraStatus text(float x,float y,const char* value,float size,uint32_t color=0x000000FFu);
     // Paints onto the existing display. Does not clear it.
     // Unsupported SVG returns an error; prior shapes may have been drawn.
     KehmraStatus render_svg(const char* xml, size_t size);

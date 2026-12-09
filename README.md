@@ -53,3 +53,7 @@ Connect the M5Stack TAB5 by USB and run `pio test -e tab5 -v`.
 The Unity serial test uses the same benchmark core and 64x64 framebuffer as
 Windows, without LCD or PNG tests. The verbose flag displays serial counts.
 For compile-only validation: `pio test -e tab5 --without-uploading --without-testing`.
+
+## Vector text
+
+`gfx.text(100, 100, "Hello World!", 48, 0x000000FF);` draws scalable ASCII outlines from `design/kehmra-font.svg`, with the same anti-aliasing as other paths. Coordinates denote the left edge and baseline, size is nominal em height, and advance is fixed at one em (no kerning). Newlines advance 1.25 em. `Kehmra::text_width` returns the widest line advance. Non-ASCII bytes fall back to `?`. No external font runtime is needed.
