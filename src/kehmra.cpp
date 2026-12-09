@@ -179,7 +179,9 @@ static void k_span(KehmraContext* m,int y,int x0,int x1,uint32_t color) {
     const uint32_t src=rgba(color);
     for(int x=x0;x<x1;++x){
         uint32_t dst=m->display->get_pixel(x,y);
-        unsigned sw=sa*255u, dw=(dst&255u)*(255u-sa), total=sw+dw;
+        const unsigned da=dst&255u;
+        if(!da){m->display->set_pixel(x,y,src);continue;}
+        unsigned sw=sa*255u, dw=da*(255u-sa), total=sw+dw;
         uint32_t out=(total+127)/255;
         for(unsigned shift=8;shift<=24;shift+=8)
             out|=((((src>>shift)&255)*sw+((dst>>shift)&255)*dw+total/2)/total)<<shift;
@@ -191,13 +193,21 @@ static void k_coverage_flush(KehmraContext* m,uint32_t color){
     if(first==end)return;
     int start=first,samples=0; unsigned run=0,alpha=color>>24;
     const uint32_t rgb=color&0xffffffu;
-    for(int x=first;x<end;++x){
+    int x=first;
+    while(x<end){
+        // A zero block in the difference array keeps coverage constant.
+        if((x&7)==0 && end-x>=8){
+            uint32_t words[4];
+            memcpy(words,m->coverage+x,sizeof words);
+            if(!(words[0]|words[1]|words[2]|words[3])){x+=8;continue;}
+        }
         samples+=m->coverage[x];
         unsigned mask=(samples*alpha+K_GRID*K_GRID/2)/(K_GRID*K_GRID);
         if(mask!=run){
             if(run)k_span(m,m->coverage_row,start,x,rgb|(run<<24));
             start=x;run=mask;
         }
+        ++x;
     }
     if(run)k_span(m,m->coverage_row,start,end,rgb|(run<<24));
     memset(m->coverage+first,0,(size_t)(end-first+1)*sizeof *m->coverage);
