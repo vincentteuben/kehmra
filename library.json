@@ -1,0 +1,13 @@
+{
+  "name": "kehmra",
+  "version": "1.0.0",
+  "description": "Portable SVG renderer",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "include"
+  },
+  "dependencies": {
+    "rasta": "https://github.com/vincentteuben/rasta.git#c614e76c3ce530ec45152298b553bc685d46770a",
+    "tinyxml2": "https://github.com/leethomason/tinyxml2.git#10.0.0"
+  }
+}

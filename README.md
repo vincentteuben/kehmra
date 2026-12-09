@@ -26,7 +26,14 @@ RGBA8888 (32 bits), straight alpha, numeric value 0xRRGGBBAA; byte storage is ow
 Root viewBox or numeric width/height, xMidYMid meet, groups, paths (M/L/H/V/Q/T/C/S/A/Z, relative and absolute), line, rect, circle, ellipse, polygon/polyline, solid colors, fill/stroke opacity, nonzero/evenodd, round joins/caps, inherited style and similarity transforms. Transformed ellipses, rounded rectangles, gradients, filters, masks, clipping, CSS classes, text, complex opacity and other features are not supported. Errors are returned; partial drawing is possible. The existing polygon scanline and Bézier algorithms remain inside KEHMRA because RASTA currently lacks generic polygon fills. TinyXML2 and standard C++ containers allocate memory; ESP32 hardware performance is not yet verified.
 
 ## Build and tests
+
+Install PlatformIO Core, then run from the repository root:
+
 ```sh
-./build.sh
+pio test -e windows_x86
 ```
-CMake fetches pinned RASTA (c614e76c3ce530ec45152298b553bc685d46770a) and TinyXML2. Use -DRASTA_SOURCE_DIR=/path/to/rasta for an existing checkout. RASTA is never changed. Tests use GoogleTest and RASTA's pinned PNG comparison and memory display helpers. Each visual test has its own .cpp and adjacent PNG reference in test/RGBA8888. Existing SVG golden pixels were losslessly converted from PPM; the 4096x4096 logo is retained. The colored crown (design/crown.svg) is the new 512x512 acceptance reference. Old VM-only fixtures remain available in Git history. Run ctest --test-dir build -C Release --output-on-failure.
+
+Windows uses the PlatformIO-managed MinGW toolchain. Linux: `pio test -e linux_x86` (requires system GCC).
+The experimental iPad environment is invoked by `./build.sh` (equivalent to `pio test -e ipad`). It requires a working PlatformIO installation and native-compatible compiler/runner; a-Shell WebAssembly compatibility is not verified. CMake remains an optional fallback.
+
+GoogleTest and the pinned RASTA/TinyXML2 dependencies are used with the existing PNG regression suite. RASTA is read-only. Each visual test has its own CPP and PNG in test/RGBA8888.
