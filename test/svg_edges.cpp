@@ -31,3 +31,14 @@ TEST(SvgEdges, unsupported_text)
     const char svg[]="<svg viewBox='0 0 64 64'><text>hello</text></svg>";
     EXPECT_EQ(gfx.render_svg(svg,sizeof(svg)-1),KehmraStatus::unsupported);
 }
+
+TEST(SvgEdges, inkscape_namedview)
+{
+    MemoryDisplay display(64,64,Display::PixelFormat::RGBA8888);
+    display.clear(0xFFFFFFFF); Kehmra gfx(display);
+    const char svg[]="<svg xmlns:sodipodi='http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd' viewBox='0 0 64 64'><sodipodi:namedview pagecolor='#ffffff'/><rect width='16' height='16' fill='#f00'/></svg>";
+    ASSERT_EQ(gfx.render_svg(svg,sizeof(svg)-1),KehmraStatus::ok);
+    EXPECT_EQ(display.get_pixel(4,4),0xFF0000FFu);
+    EXPECT_EQ(display.get_pixel(32,32),0xFFFFFFFFu);
+    EXPECT_FALSE(display.invalid);
+}
