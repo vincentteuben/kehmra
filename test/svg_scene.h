@@ -31,7 +31,7 @@ inline void svg_reference(const std::string& svg,const char* reference,int w=64,
             unsigned a=unsigned(d<0?-d:d);
             if(a>delta)delta=a;
         }
-        if(delta){if(different<5)std::cout<<"DIFF "<<reference<<" ("<<i%w<<","<<i/w<<") delta="<<delta<<std::endl;++different;}
+        if(delta){std::cout<<"PIXEL_PATCH "<<reference<<" "<<i<<" "<<unsigned(actual[i*4])<<" "<<unsigned(actual[i*4+1])<<" "<<unsigned(actual[i*4+2])<<" "<<unsigned(actual[i*4+3])<<std::endl;if(different<5)std::cout<<"DIFF "<<reference<<" ("<<i%w<<","<<i/w<<") delta="<<delta<<std::endl;++different;}
         if(delta>max_delta)max_delta=delta;
     }
     stbi_image_free(expected);

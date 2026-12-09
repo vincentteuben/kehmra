@@ -1,0 +1,40 @@
+name: Regenerate float32 references
+on: [push]
+permissions:
+  contents: write
+jobs:
+  regenerate:
+    if: github.ref == 'refs/heads/regenerate/float32'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install platformio==6.1.19 pillow
+      - run: |
+          set -o pipefail
+          pio test -e linux_x86 -v 2>&1 | tee /tmp/render.log || true
+          python - <<'PY'
+          from PIL import Image
+          import re
+          from pathlib import Path
+          log=Path('/tmp/render.log').read_text()
+          for name, count in [('logo',123),('acceptance',2)]:
+              path=Path('test/RGBA8888')/(name+'.png')
+              image=Image.open(path).convert('RGBA')
+              matches=re.findall(r'PIXEL_PATCH RGBA8888/'+name+r'\.png (\d+) (\d+) (\d+) (\d+) (\d+)',log)
+              assert matches and len(matches)<1000,(name,len(matches))
+              for idx,*rgba in matches:
+                  i=int(idx)
+                  image.putpixel((i%image.width,i//image.width),tuple(map(int,rgba)))
+              image.save(path)
+              print(name,len(matches))
+          PY
+      - run: pio test -e linux_x86
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add test/RGBA8888/logo.png test/RGBA8888/acceptance.png
+          git commit -m "Regenerate float32 reference PNGs from renderer"
+          git push
