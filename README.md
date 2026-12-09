@@ -37,3 +37,12 @@ Windows uses the PlatformIO-managed MinGW toolchain. Linux: `pio test -e linux_x
 The experimental iPad environment is invoked by `./build.sh` (equivalent to `pio test -e ipad`). It requires a working PlatformIO installation and native-compatible compiler/runner; a-Shell WebAssembly compatibility is not verified. CMake remains an optional fallback.
 
 GoogleTest and the pinned RASTA/TinyXML2 dependencies are used with the existing PNG regression suite. RASTA is read-only. Each visual test has its own CPP and PNG in test/RGBA8888.
+
+### Performance
+
+The RGBA8888 performance test reports completed calls in approximately one
+second of measured execution time per public operation on a 64x64 memory
+display. Path setup is excluded from timed intervals; short operations may
+include clock overhead. Construction/destruction are measured together.
+The SVG benchmark parses and renders a small circle. Numbers are diagnostic,
+not fixed speed thresholds. The test runs automatically with PlatformIO.

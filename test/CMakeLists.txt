@@ -28,6 +28,7 @@ add_executable(test_kehmra
     RGBA8888/direct_cubic.cpp
     RGBA8888/acceptance.cpp
     RGBA8888/logo.cpp
+    RGBA8888/performance.cpp
 )
 target_include_directories(test_kehmra PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} "${RASTA_SOURCE_DIR}/test" "${RASTA_SOURCE_DIR}/test/vendor")
 target_compile_features(test_kehmra PRIVATE cxx_std_17)
