@@ -46,3 +46,10 @@ display. Path setup is excluded from timed intervals; short operations may
 include clock overhead. Construction/destruction are measured together.
 The SVG benchmark parses and renders a small circle. Numbers are diagnostic,
 not fixed speed thresholds. The test runs automatically with PlatformIO.
+
+### TAB5 hardware benchmark
+
+Connect the M5Stack TAB5 by USB and run `pio test -e tab5 -v`.
+The Unity serial test uses the same benchmark core and 64x64 framebuffer as
+Windows, without LCD or PNG tests. The verbose flag displays serial counts.
+For compile-only validation: `pio test -e tab5 --without-uploading --without-testing`.
