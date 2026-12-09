@@ -1,4 +1,4 @@
-<p align="center"><img src="test/RGBA8888/acceptance.png" width="320" alt="KEHMRA crown"></p>
+<p align="center"><img src="design/khemra_logo.png" width="320" alt="KEHMRA logo"></p>
 
 # KEHMRA
 
@@ -14,6 +14,10 @@ auto status = svg.render_svg(image, sizeof(image)-1);
 ```
 
 Direct API: begin_path, move_to, line_to, quadratic_to, cubic_to, close_path, draw_path; line, rect, ellipse and circle. Paint is passed explicitly. SVG input is parsed directly using TinyXML2 10.0.0. No offline compilation is needed.
+
+## Render output
+
+<p align="center"><img src="test/RGBA8888/acceptance.png" width="320" alt="KEHMRA crown render output"></p>
 
 ## Pixels
 RGBA8888 (32 bits), straight alpha, numeric value 0xRRGGBBAA; byte storage is owned by Display (RASTA specifies big-endian byte order). Red is 0xFF0000FF, transparent black 0x00000000. Source-over alpha, 6x6 coverage; opaque spans use Display's accelerated fill_span/fill_rect. Other display formats are rejected. An ESP32 display may convert to RGB565 at presentation time; a full 1280x720 RGBA buffer uses 3.52 MiB.
