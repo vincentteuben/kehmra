@@ -18,11 +18,11 @@ typedef char k_float_must_be_four_bytes[(sizeof(float)==4)?1:-1];
 #define KEHMRA_MAX_POINTS 131072u
 #endif
 #ifndef KEHMRA_FLATNESS
-#define KEHMRA_FLATNESS 0.125
+#define KEHMRA_FLATNESS 0.125f
 #endif
-#define K_PI 3.14159265358979323846
-/* Geometry uses double intermediates to reduce floating-point drift; public data F32. */
-typedef struct { double x,y; } k_pt;
+#define K_PI 3.14159265358979323846f
+/* Geometry and SVG numeric parsing use IEEE-754 binary32 throughout. */
+typedef struct { float x,y; } k_pt;
 typedef struct { size_t start,n; int closed; } k_sub;
 typedef struct { k_pt *p; k_sub *s; size_t n,cap,ns,scap; } k_path;
 typedef struct {
@@ -33,10 +33,10 @@ typedef struct {
 } k_edge;
 typedef struct { int x, d; } k_hit;
 typedef struct { k_edge *e; size_t n,cap; } k_edges;
-enum { K_GRID = 6 };
+static constexpr int K_GRID = 6;
 struct KehmraContext {
  Display* display; int w,h; KehmraStatus err;
- double scale,ox,oy,width; uint32_t fill,stroke; int fe,se,rule;
+ float scale,ox,oy,width; uint32_t fill,stroke; int fe,se,rule;
  k_path path; k_edges edges; k_hit* hits; size_t hit_capacity;
  int16_t* coverage; int coverage_row, coverage_first, coverage_end;
 };
@@ -52,9 +52,9 @@ static int k_grow(KehmraContext *m,void **p,size_t *cap,size_t need,size_t item)
 }
 static void k_reset(k_path *p){p->n=p->ns=0;}
 static void k_free(k_path *p){free(p->p);free(p->s);memset(p,0,sizeof *p);}
-static k_pt k_xy(double x,double y){k_pt p={x,y};return p;}
-static k_pt k_mid(k_pt a,k_pt b){return k_xy((a.x+b.x)*.5,(a.y+b.y)*.5);}
-static k_pt k_map(KehmraContext *m,double x,double y){k_pt p=k_xy(x*m->scale+m->ox,y*m->scale+m->oy); if(!isfinite(p.x)||!isfinite(p.y)||fabs(p.x)>1e8||fabs(p.y)>1e8)k_fail(m,KehmraStatus::invalid_argument);return p;}
+static k_pt k_xy(float x,float y){k_pt p={x,y};return p;}
+static k_pt k_mid(k_pt a,k_pt b){return k_xy((a.x+b.x)*.5f,(a.y+b.y)*.5f);}
+static k_pt k_map(KehmraContext *m,float x,float y){k_pt p=k_xy(x*m->scale+m->ox,y*m->scale+m->oy); if(!isfinite(p.x)||!isfinite(p.y)||fabsf(p.x)>1e8f||fabsf(p.y)>1e8f)k_fail(m,KehmraStatus::invalid_argument);return p;}
 static void k_add(KehmraContext *m,k_path *p,k_pt a){
  if(m->err!=KehmraStatus::ok)return;
  if(!p->ns||p->s[p->ns-1].closed){k_fail(m,KehmraStatus::invalid_path);return;}
@@ -73,27 +73,27 @@ static void k_line(KehmraContext *m,k_path *p,k_pt a){k_pt old;if(k_current(m,p,
 static void k_close(KehmraContext *m,k_path *p){if(!p->ns)k_fail(m,KehmraStatus::invalid_path);else p->s[p->ns-1].closed=1;}
 static int k_flat(k_pt a, k_pt b, k_pt control)
 {
-    const double limit = KEHMRA_FLATNESS * KEHMRA_FLATNESS;
-    const double dx = b.x - a.x, dy = b.y - a.y;
-    const double px = control.x - a.x, py = control.y - a.y;
-    const double projection = px * dx + py * dy;
-    const double length_squared = dx * dx + dy * dy;
+    const float limit = KEHMRA_FLATNESS * KEHMRA_FLATNESS;
+    const float dx = b.x - a.x, dy = b.y - a.y;
+    const float px = control.x - a.x, py = control.y - a.y;
+    const float projection = px * dx + py * dy;
+    const float length_squared = dx * dx + dy * dy;
 #if FLT_EVAL_METHOD == 2
     /* The projected point is faster on x87 with excess precision. */
-    double t = length_squared ? projection / length_squared : 0;
+    float t = length_squared ? projection / length_squared : 0;
     if (t <= 0) t = 0;
     if (t >= 1) t = 1;
-    const double x = px - t * dx, y = py - t * dy;
+    const float x = px - t * dx, y = py - t * dy;
     return x * x + y * y <= limit;
 #else
     if (projection <= 0) return px * px + py * py <= limit;
     if (projection >= length_squared) {
-        const double x = px - dx, y = py - dy;
+        const float x = px - dx, y = py - dy;
         return x * x + y * y <= limit;
     }
     /* Within the chord, compare squared perpendicular distance without
        dividing by its squared length. */
-    const double cross = dx * py - dy * px;
+    const float cross = dx * py - dy * px;
     return cross * cross <= limit * length_squared;
 #endif
 }
@@ -126,7 +126,7 @@ static void k_append_cubic(KehmraContext *m, k_path *path, k_pt a, k_pt b, k_pt 
     k_cubic(m, path, start, a, b, c, 0);
     
 }
-static int k_bound(double v, int max)
+static int k_bound(float v, int max)
 {
     if (v <= 0) return 0;
     if (v >= max) return max;
@@ -135,7 +135,7 @@ static int k_bound(double v, int max)
 }
 static int k_edge_row(const KehmraContext *m, k_pt point)
 {
-    return k_bound(point.y * K_GRID - .5, m->h * K_GRID);
+    return k_bound(point.y * K_GRID - .5f, m->h * K_GRID);
 }
 
 static void k_edge_add(KehmraContext *m, k_edges *edges, k_pt a, k_pt b, int row_a, int row_b)
@@ -232,10 +232,9 @@ static int k_crossing(const k_edge *edge, int row, int width, int border)
         const float fraction = x - boundary;
         if (fraction > edge->margin && fraction < 1.f - edge->margin) return boundary + 1;
     }
-    /* A crossing close to a sample center needs the original double
-       calculation to keep the exact sample rule. */
+    /* Recompute near a sample boundary directly from the edge geometry. */
     const k_pt a = edge->origin, d = edge->delta;
-    return k_bound(a.x * K_GRID + (row + .5 - a.y * K_GRID) * d.x / d.y + border - .5, width);
+    return k_bound(a.x * K_GRID + (row + .5f - a.y * K_GRID) * d.x / d.y + border - .5f, width);
 }
 
 static void k_scan(KehmraContext *m, k_edges *edges, int rule, uint32_t color)
@@ -251,12 +250,12 @@ static void k_scan(KehmraContext *m, k_edges *edges, int rule, uint32_t color)
         k_edge edge = edges->e[i];
         if (edge.first_row == edge.end_row) continue;
         if (edge.end_row > end_row) end_row = edge.end_row;
-        const double slope = edge.delta.x == 0 ? 0 : edge.delta.x / edge.delta.y;
+        const float slope = edge.delta.x == 0 ? 0 : edge.delta.x / edge.delta.y;
         edge.first_x = (float)(edge.origin.x * K_GRID + border +
-                              (edge.first_row + .5 - edge.origin.y * K_GRID) * slope);
+                              (edge.first_row + .5f - edge.origin.y * K_GRID) * slope);
         edge.slope = (float)slope;
         /* Bound rounding by the magnitudes of both terms before they can
-           cancel. Include the double roundoff at the geometry limits. */
+           cancel. Include rounding at the geometry limits. */
         const float travel = (edge.end_row - edge.first_row - 1) * fabsf(edge.slope);
         edge.margin = (fabsf(edge.first_x) + travel + 1.f) * (8.f * FLT_EPSILON) + .000024f;
         edges->e[visible++] = edge;
@@ -334,17 +333,17 @@ static void k_scan(KehmraContext *m, k_edges *edges, int rule, uint32_t color)
     k_coverage_flush(m, color);
     
 }
-static unsigned k_steps(double r){double a;if(r<=KEHMRA_FLATNESS)return 12;a=acos(fmax(-1.0,1.0-KEHMRA_FLATNESS/r));if(a<=0||K_PI/a>8192)return 8192;return (unsigned)fmax(12,ceil(K_PI/a));}
-static void k_ellipse(KehmraContext *m,k_path *p,k_pt c,double rx,double ry){unsigned i,n=k_steps(fmax(rx,ry));if(rx<=0||ry<=0)return;for(i=0;i<n&&m->err==KehmraStatus::ok;i++){double a=2*K_PI*i/n;k_pt q=k_xy(c.x+rx*cos(a),c.y+ry*sin(a));if(i==0)k_move(m,p,q);else k_add(m,p,q);}if(m->err==KehmraStatus::ok)k_close(m,p);}
+static unsigned k_steps(float r){float a;if(r<=KEHMRA_FLATNESS)return 12;a=acosf(fmaxf(-1.0f,1.0f-KEHMRA_FLATNESS/r));if(a<=0||K_PI/a>8192)return 8192;return (unsigned)fmaxf(12,ceilf(K_PI/a));}
+static void k_ellipse(KehmraContext *m,k_path *p,k_pt c,float rx,float ry){unsigned i,n=k_steps(fmaxf(rx,ry));if(rx<=0||ry<=0)return;for(i=0;i<n&&m->err==KehmraStatus::ok;i++){float a=2*K_PI*i/n;k_pt q=k_xy(c.x+rx*cosf(a),c.y+ry*sinf(a));if(i==0)k_move(m,p,q);else k_add(m,p,q);}if(m->err==KehmraStatus::ok)k_close(m,p);}
 /* Stroke is union of positive-winding segment rectangles and vertex disks: round joins/caps. */
-static k_pt k_disk_offset(double radius, unsigned index, unsigned steps)
+static k_pt k_disk_offset(float radius, unsigned index, unsigned steps)
 {
-    const double angle = 2 * K_PI * index / steps;
-    return k_xy(radius * cos(angle), radius * sin(angle));
+    const float angle = 2 * K_PI * index / steps;
+    return k_xy(radius * cosf(angle), radius * sinf(angle));
 }
 
 #define K_DISK_CACHE_STEPS 64
-static void k_disk_edges(KehmraContext *m, k_edges *edges, k_pt center, double radius,
+static void k_disk_edges(KehmraContext *m, k_edges *edges, k_pt center, float radius,
                          unsigned steps, const k_pt *offsets)
 {
     const k_pt start = k_xy(center.x + radius, center.y);
@@ -361,7 +360,7 @@ static void k_disk_edges(KehmraContext *m, k_edges *edges, k_pt center, double r
     }
     k_edge_add(m, edges, previous, start, previous_row, first_row);
 }
-static void k_stroke_segment(KehmraContext *m,k_edges *e,k_pt a,k_pt b,double r){double dx=b.x-a.x,dy=b.y-a.y,l=sqrt(dx*dx+dy*dy);k_pt q[4];if(l==0)return;dx=dx*r/l;dy=dy*r/l;q[0]=k_xy(a.x+dy,a.y-dx);q[1]=k_xy(b.x+dy,b.y-dx);q[2]=k_xy(b.x-dy,b.y+dx);q[3]=k_xy(a.x-dy,a.y+dx);k_poly_edges(m,e,q,4);}
+static void k_stroke_segment(KehmraContext *m,k_edges *e,k_pt a,k_pt b,float r){float dx=b.x-a.x,dy=b.y-a.y,l=sqrtf(dx*dx+dy*dy);k_pt q[4];if(l==0)return;dx=dx*r/l;dy=dy*r/l;q[0]=k_xy(a.x+dy,a.y-dx);q[1]=k_xy(b.x+dy,b.y-dx);q[2]=k_xy(b.x-dy,b.y+dx);q[3]=k_xy(a.x-dy,a.y+dx);k_poly_edges(m,e,q,4);}
 static void k_draw(KehmraContext *m, k_path *path, int allow_fill)
 {
     if (m->err!=KehmraStatus::ok) return;
@@ -376,9 +375,9 @@ static void k_draw(KehmraContext *m, k_path *path, int allow_fill)
         
         k_scan(m, edges, m->rule, m->fill);
     }
-    const double radius = m->width * m->scale * .5;
+    const float radius = m->width * m->scale * .5f;
     if (!m->se || radius <= 0 || m->err!=KehmraStatus::ok) return;
-    if (!isfinite(radius) || radius > 1e8) {
+    if (!isfinite(radius) || radius > 1e8f) {
         k_fail(m, KehmraStatus::invalid_argument);
         return;
     }
@@ -405,14 +404,14 @@ static void k_draw(KehmraContext *m, k_path *path, int allow_fill)
 }
 static void k_free_raster(KehmraContext *m){free(m->edges.e);free(m->hits);free(m->coverage);}
 
-static void k_draw_rect(KehmraContext *m, k_path *path, double x, double y, double w, double h)
+static void k_draw_rect(KehmraContext *m, k_path *path, float x, float y, float w, float h)
 {
     if (w < 0 || h < 0) k_fail(m, KehmraStatus::invalid_argument);
     if (m->err!=KehmraStatus::ok || w <= 0 || h <= 0) return;
     const k_pt a = k_map(m, x, y), b = k_map(m, x + w, y + h);
     if (m->err!=KehmraStatus::ok) return;
     if (!m->se && m->fe && (m->fill >> 24)==255) {
-        const int x0=k_bound(a.x*K_GRID-.5,m->w*K_GRID),x1=k_bound(b.x*K_GRID-.5,m->w*K_GRID);
+        const int x0=k_bound(a.x*K_GRID-.5f,m->w*K_GRID),x1=k_bound(b.x*K_GRID-.5f,m->w*K_GRID);
         const int y0=k_edge_row(m,a),y1=k_edge_row(m,b);
         if (!(x0%K_GRID || x1%K_GRID || y0%K_GRID || y1%K_GRID)) {
             if(x1>x0 && y1>y0)m->display->fill_rect(x0/K_GRID,y0/K_GRID,(x1-x0)/K_GRID,(y1-y0)/K_GRID,rgba(m->fill));
@@ -458,7 +457,7 @@ void Kehmra::rect(float x,float y,float w,float h,const KehmraPaint& p){
 }
 void Kehmra::ellipse(float x,float y,float rx,float ry,const KehmraPaint& p){
     begin_path();if(status()!=KehmraStatus::ok)return;
-    if(!isfinite(rx)||!isfinite(ry)||rx<0||ry<0||rx*context_->scale>1e8||ry*context_->scale>1e8){k_fail(context_,KehmraStatus::invalid_argument);return;}
+    if(!isfinite(rx)||!isfinite(ry)||rx<0||ry<0||rx*context_->scale>1e8f||ry*context_->scale>1e8f){k_fail(context_,KehmraStatus::invalid_argument);return;}
     k_ellipse(context_,&context_->path,k_map(context_,x,y),rx*context_->scale,ry*context_->scale);draw_path(p);
 }
 void Kehmra::circle(float x,float y,float r,const KehmraPaint& p){ellipse(x,y,r,r,p);}
@@ -466,41 +465,41 @@ void Kehmra::reset_view_box(){if(context_){context_->scale=1;context_->ox=contex
 void Kehmra::view_box(float x,float y,float w,float h){
     if(status()!=KehmraStatus::ok)return;
     if(!isfinite(x)||!isfinite(y)||!isfinite(w)||!isfinite(h)||w<=0||h<=0){k_fail(context_,KehmraStatus::invalid_argument);return;}
-    auto* m=context_;m->scale=fmin(m->w/double(w),m->h/double(h));
-    m->ox=(m->w-w*m->scale)*.5-x*m->scale;m->oy=(m->h-h*m->scale)*.5-y*m->scale;
+    auto* m=context_;m->scale=fminf(m->w/float(w),m->h/float(h));
+    m->ox=(m->w-w*m->scale)*.5f-x*m->scale;m->oy=(m->h-h*m->scale)*.5f-y*m->scale;
 }
 
 namespace {
 using S=KehmraStatus;
 using tinyxml2::XMLElement;
-struct Matrix {double a=1,b=0,c=0,d=1,e=0,f=0;};
+struct Matrix {float a=1,b=0,c=0,d=1,e=0,f=0;};
 Matrix compose(const Matrix& l,const Matrix& r){
     Matrix q;q.a=l.a*r.a+l.c*r.b;q.b=l.b*r.a+l.d*r.b;q.c=l.a*r.c+l.c*r.d;q.d=l.b*r.c+l.d*r.d;q.e=l.a*r.e+l.c*r.f+l.e;q.f=l.b*r.e+l.d*r.f+l.f;return q;
 }
-k_pt point(const Matrix& m,double x,double y){return k_xy(m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f);}
+k_pt point(const Matrix& m,float x,float y){return k_xy(m.a*x+m.c*y+m.e,m.b*x+m.d*y+m.f);}
 bool identity(const Matrix& m){return m.a==1&&m.b==0&&m.c==0&&m.d==1&&m.e==0&&m.f==0;}
 struct Numbers {
     const char* p;
     void skip(){while(*p&&(isspace((unsigned char)*p)||*p==','))++p;}
-    bool number(double& n){skip();char* end; if(!*p||(!isdigit((unsigned char)*p)&&*p!='+'&&*p!='-'&&*p!='.'))return false;n=strtod(p,&end);if(end==p||!isfinite(n)||fabs(n)>1e8)return false;p=end;return true;}
+    bool number(float& n){skip();char* end; if(!*p||(!isdigit((unsigned char)*p)&&*p!='+'&&*p!='-'&&*p!='.'))return false;n=strtof(p,&end);if(end==p||!isfinite(n)||fabsf(n)>1e8f)return false;p=end;return true;}
     bool done(){skip();return !*p;}
 };
-bool length(const char* s,double& v){Numbers n{s};if(!n.number(v))return false;if(!strncmp(n.p,"px",2))n.p+=2;return n.done();}
+bool length(const char* s,float& v){Numbers n{s};if(!n.number(v))return false;if(!strncmp(n.p,"px",2))n.p+=2;return n.done();}
 bool transform(const char* s,Matrix& m){
     if(!s)return true;Numbers n{s};
     while(!n.done()){
         const char* start=n.p;while(isalpha((unsigned char)*n.p))++n.p;
         std::string name(start,n.p);n.skip();if(*n.p!='(')return false;++n.p;
-        double v[6];int count=0;while(count<6&&n.number(v[count]))++count;
+        float v[6];int count=0;while(count<6&&n.number(v[count]))++count;
         n.skip();if(*n.p!=')')return false;++n.p;
         Matrix q;
         if(name=="translate"&&(count==1||count==2)){q.e=v[0];q.f=count==2?v[1]:0;}
         else if(name=="matrix"&&count==6){q.a=v[0];q.b=v[1];q.c=v[2];q.d=v[3];q.e=v[4];q.f=v[5];}
         else if(name=="scale"&&(count==1||count==2)){q.a=v[0];q.d=count==2?v[1]:v[0];}
-        else if(name=="rotate"&&(count==1||count==3)){double t=v[0]*K_PI/180;q.a=q.d=cos(t);q.b=sin(t);q.c=-q.b;if(count==3){q.e=v[1]-q.a*v[1]-q.c*v[2];q.f=v[2]-q.b*v[1]-q.d*v[2];}}
+        else if(name=="rotate"&&(count==1||count==3)){float t=v[0]*K_PI/180;q.a=q.d=cosf(t);q.b=sinf(t);q.c=-q.b;if(count==3){q.e=v[1]-q.a*v[1]-q.c*v[2];q.f=v[2]-q.b*v[1]-q.d*v[2];}}
         else return false;
-        double norm=q.a*q.a+q.b*q.b;
-        if(norm<=0||fabs(norm-q.c*q.c-q.d*q.d)>1e-9*norm||fabs(q.a*q.c+q.b*q.d)>1e-9*norm)return false;
+        float norm=q.a*q.a+q.b*q.b;
+        if(norm<=0||fabsf(norm-q.c*q.c-q.d*q.d)>8.f*FLT_EPSILON*norm||fabsf(q.a*q.c+q.b*q.d)>1e-9f*norm)return false;
         m=compose(m,q);
     }return true;
 }
@@ -524,39 +523,39 @@ bool declarations(const XMLElement* e,Props& out){
 }
 struct SvgPath {
     Kehmra& k; Matrix m;
-    void move(double x,double y){auto p=point(m,x,y);k.move_to(p.x,p.y);}
-    void line(double x,double y){auto p=point(m,x,y);k.line_to(p.x,p.y);}
-    void quad(double x,double y,double X,double Y){auto p=point(m,x,y),q=point(m,X,Y);k.quadratic_to(p.x,p.y,q.x,q.y);}
-    void cubic(double x,double y,double a,double b,double X,double Y){auto p=point(m,x,y),q=point(m,a,b),r=point(m,X,Y);k.cubic_to(p.x,p.y,q.x,q.y,r.x,r.y);}
-    bool arc(double x,double y,double rx,double ry,double angle,double large,double sweep,double X,double Y){
+    void move(float x,float y){auto p=point(m,x,y);k.move_to(p.x,p.y);}
+    void line(float x,float y){auto p=point(m,x,y);k.line_to(p.x,p.y);}
+    void quad(float x,float y,float X,float Y){auto p=point(m,x,y),q=point(m,X,Y);k.quadratic_to(p.x,p.y,q.x,q.y);}
+    void cubic(float x,float y,float a,float b,float X,float Y){auto p=point(m,x,y),q=point(m,a,b),r=point(m,X,Y);k.cubic_to(p.x,p.y,q.x,q.y,r.x,r.y);}
+    bool arc(float x,float y,float rx,float ry,float angle,float large,float sweep,float X,float Y){
         if((large!=0&&large!=1)||(sweep!=0&&sweep!=1))return false;
-        if(x==X&&y==Y)return true;rx=fabs(rx);ry=fabs(ry);if(!rx||!ry){line(X,Y);return true;}
-        double phi=fmod(angle,360.)*K_PI/180,co=cos(phi),si=sin(phi),dx=(x-X)/2,dy=(y-Y)/2;
-        double u=co*dx+si*dy,v=-si*dx+co*dy,lam=u*u/(rx*rx)+v*v/(ry*ry);
-        if(lam>1){rx*=sqrt(lam);ry*=sqrt(lam);}
-        double den=(rx*v)*(rx*v)+(ry*u)*(ry*u), factor=(large!=sweep?1:-1)*sqrt(fmax(0,(rx*ry)*(rx*ry)/den-1));
-        double cu=factor*rx*v/ry,cv=-factor*ry*u/rx,cx=co*cu-si*cv+(x+X)/2,cy=si*cu+co*cv+(y+Y)/2;
-        double a=atan2((v-cv)/ry,(u-cu)/rx),b=atan2((-v-cv)/ry,(-u-cu)/rx),delta=fmod(b-a,2*K_PI);
+        if(x==X&&y==Y)return true;rx=fabsf(rx);ry=fabsf(ry);if(!rx||!ry){line(X,Y);return true;}
+        float phi=fmodf(angle,360.f)*K_PI/180,co=cosf(phi),si=sinf(phi),dx=(x-X)/2,dy=(y-Y)/2;
+        float u=co*dx+si*dy,v=-si*dx+co*dy,lam=u*u/(rx*rx)+v*v/(ry*ry);
+        if(lam>1){rx*=sqrtf(lam);ry*=sqrtf(lam);}
+        float den=(rx*v)*(rx*v)+(ry*u)*(ry*u), factor=(large!=sweep?1:-1)*sqrtf(fmaxf(0,(rx*ry)*(rx*ry)/den-1));
+        float cu=factor*rx*v/ry,cv=-factor*ry*u/rx,cx=co*cu-si*cv+(x+X)/2,cy=si*cu+co*cv+(y+Y)/2;
+        float a=atan2f((v-cv)/ry,(u-cu)/rx),b=atan2f((-v-cv)/ry,(-u-cu)/rx),delta=fmodf(b-a,2*K_PI);
         if(delta<0)delta+=2*K_PI;if(!sweep)delta-=2*K_PI;
-        int n=(int)fmax(1,ceil(fabs(delta)/(K_PI/2)));
-        for(int i=0;i<n;++i){double t=a+delta*i/n,z=a+delta*(i+1)/n,h=4./3*tan((z-t)/4);
-            double px=cx+co*rx*cos(t)-si*ry*sin(t),py=cy+si*rx*cos(t)+co*ry*sin(t);
-            double qx=cx+co*rx*cos(z)-si*ry*sin(z),qy=cy+si*rx*cos(z)+co*ry*sin(z);
-            cubic(px+h*(-co*rx*sin(t)-si*ry*cos(t)),py+h*(-si*rx*sin(t)+co*ry*cos(t)),qx-h*(-co*rx*sin(z)-si*ry*cos(z)),qy-h*(-si*rx*sin(z)+co*ry*cos(z)),i==n-1?X:qx,i==n-1?Y:qy);
+        int n=(int)fmaxf(1,ceilf(fabsf(delta)/(K_PI/2)));
+        for(int i=0;i<n;++i){float t=a+delta*i/n,z=a+delta*(i+1)/n,h=4.f/3*tanf((z-t)/4);
+            float px=cx+co*rx*cosf(t)-si*ry*sinf(t),py=cy+si*rx*cosf(t)+co*ry*sinf(t);
+            float qx=cx+co*rx*cosf(z)-si*ry*sinf(z),qy=cy+si*rx*cosf(z)+co*ry*sinf(z);
+            cubic(px+h*(-co*rx*sinf(t)-si*ry*cosf(t)),py+h*(-si*rx*sinf(t)+co*ry*cosf(t)),qx-h*(-co*rx*sinf(z)-si*ry*cosf(z)),qy-h*(-si*rx*sinf(z)+co*ry*cosf(z)),i==n-1?X:qx,i==n-1?Y:qy);
         }return true;
     }
 };
 bool path_data(SvgPath& s,const char* d){
-    Numbers n{d};char cmd=0,prev=0;double x=0,y=0,sx=0,sy=0,cx=0,cy=0;bool started=false;
+    Numbers n{d};char cmd=0,prev=0;float x=0,y=0,sx=0,sy=0,cx=0,cy=0;bool started=false;
     while(!n.done()){
         if(isalpha((unsigned char)*n.p))cmd=*n.p++;
         char c=(char)toupper((unsigned char)cmd);bool rel=islower((unsigned char)cmd);
         if(!started&&c!='M')return false;
         if(c=='Z'){s.k.close_path();x=sx;y=sy;prev=c;cmd=0;continue;}
         int count=c=='H'||c=='V'?1:c=='M'||c=='L'||c=='T'?2:c=='Q'||c=='S'?4:c=='C'?6:c=='A'?7:0;
-        if(!count)return false;double p[7];for(int i=0;i<count;i++)if(!n.number(p[i]))return false;
+        if(!count)return false;float p[7];for(int i=0;i<count;i++)if(!n.number(p[i]))return false;
         auto X=[&](int i){return p[i]+(rel?x:0);};auto Y=[&](int i){return p[i]+(rel?y:0);};
-        double a,b,u,v,ex,ey;
+        float a,b,u,v,ex,ey;
         switch(c){
             case 'M': x=X(0);y=Y(1);sx=x;sy=y;s.move(x,y);started=true;cmd=rel?'l':'L';break;
             case 'L': ex=X(0);ey=Y(1);x=ex;y=ey;s.line(x,y);break;
@@ -586,19 +585,19 @@ S walk(Kehmra& k,const XMLElement* e,Props style,Matrix m,bool root,unsigned dep
     }
     KehmraPaint p;if(!color(style["fill"],p.fill)||!color(style["stroke"],p.stroke))return S::unsupported;
     if(p.stroke&255){for(const char* key:{"stroke-dasharray","stroke-dashoffset","paint-order"})if(a.count(key))return S::unsupported;}
-    double fop,sop,sw;if(!length(style["fill-opacity"].c_str(),fop)||!length(style["stroke-opacity"].c_str(),sop)||!length(style["stroke-width"].c_str(),sw)||fop<0||fop>1||sop<0||sop>1||sw<0)return S::invalid_svg;
-    p.fill=(p.fill&~255u)|uint32_t(nearbyint((p.fill&255)*fop));p.stroke=(p.stroke&~255u)|uint32_t(nearbyint((p.stroke&255)*sop));p.stroke_width=float(sw*hypot(m.a,m.b));
+    float fop,sop,sw;if(!length(style["fill-opacity"].c_str(),fop)||!length(style["stroke-opacity"].c_str(),sop)||!length(style["stroke-width"].c_str(),sw)||fop<0||fop>1||sop<0||sop>1||sw<0)return S::invalid_svg;
+    p.fill=(p.fill&~255u)|uint32_t(nearbyintf((p.fill&255)*fop));p.stroke=(p.stroke&~255u)|uint32_t(nearbyintf((p.stroke&255)*sop));p.stroke_width=float(sw*hypotf(m.a,m.b));
     if(style["fill-rule"]=="evenodd")p.rule=FillRule::evenodd;else if(style["fill-rule"]!="nonzero")return S::unsupported;
     if(p.stroke&255){
         if(tag!="rect"&&tag!="circle"&&tag!="ellipse"&&tag!="polygon"&&style["stroke-linecap"]!="round")return S::unsupported;
         if(tag!="line"&&tag!="circle"&&tag!="ellipse"&&style["stroke-linejoin"]!="round")return S::unsupported;
     }
-    bool ok=true;auto num=[&](const char* name){double v=0;auto it=a.find(name);if(it!=a.end()&&!length(it->second.c_str(),v))ok=false;return v;};
-    if(tag=="line"){double x=num("x1"),y=num("y1"),X=num("x2"),Y=num("y2");if(!ok)return S::invalid_svg;auto u=point(m,x,y),v=point(m,X,Y);k.line(u.x,u.y,v.x,v.y,p);}
-    else if(tag=="rect"){double x=num("x"),y=num("y"),w=num("width"),h=num("height");if(!ok||w<0||h<0)return S::invalid_svg;if(a.count("rx")||a.count("ry"))return S::unsupported;if(identity(m))k.rect(x,y,w,h,p);else if(w&&h){k.begin_path();SvgPath s{k,m};s.move(x,y);s.line(x+w,y);s.line(x+w,y+h);s.line(x,y+h);k.close_path();k.draw_path(p);}}
-    else if(tag=="circle"||tag=="ellipse"){double x=num("cx"),y=num("cy"),rx=num(tag=="circle"?"r":"rx"),ry=tag=="circle"?rx:num("ry");if(!ok||rx<0||ry<0)return S::invalid_svg;if(tag=="ellipse"&&!identity(m))return S::unsupported;auto q=point(m,x,y);double scale=hypot(m.a,m.b);k.ellipse(q.x,q.y,rx*scale,ry*scale,p);}
+    bool ok=true;auto num=[&](const char* name){float v=0;auto it=a.find(name);if(it!=a.end()&&!length(it->second.c_str(),v))ok=false;return v;};
+    if(tag=="line"){float x=num("x1"),y=num("y1"),X=num("x2"),Y=num("y2");if(!ok)return S::invalid_svg;auto u=point(m,x,y),v=point(m,X,Y);k.line(u.x,u.y,v.x,v.y,p);}
+    else if(tag=="rect"){float x=num("x"),y=num("y"),w=num("width"),h=num("height");if(!ok||w<0||h<0)return S::invalid_svg;if(a.count("rx")||a.count("ry"))return S::unsupported;if(identity(m))k.rect(x,y,w,h,p);else if(w&&h){k.begin_path();SvgPath s{k,m};s.move(x,y);s.line(x+w,y);s.line(x+w,y+h);s.line(x,y+h);k.close_path();k.draw_path(p);}}
+    else if(tag=="circle"||tag=="ellipse"){float x=num("cx"),y=num("cy"),rx=num(tag=="circle"?"r":"rx"),ry=tag=="circle"?rx:num("ry");if(!ok||rx<0||ry<0)return S::invalid_svg;if(tag=="ellipse"&&!identity(m))return S::unsupported;auto q=point(m,x,y);float scale=hypotf(m.a,m.b);k.ellipse(q.x,q.y,rx*scale,ry*scale,p);}
     else if(tag=="path"){k.begin_path();SvgPath s{k,m};if(!path_data(s,a["d"].c_str()))return k.status()==S::ok?S::invalid_svg:k.status();k.draw_path(p);}
-    else if(tag=="polygon"||tag=="polyline"){k.begin_path();SvgPath s{k,m};Numbers n{a["points"].c_str()};bool first=true;while(!n.done()){double x,y;if(!n.number(x)||!n.number(y))return S::invalid_svg;if(first)s.move(x,y);else s.line(x,y);first=false;}if(tag=="polygon"&&!first)k.close_path();k.draw_path(p);}
+    else if(tag=="polygon"||tag=="polyline"){k.begin_path();SvgPath s{k,m};Numbers n{a["points"].c_str()};bool first=true;while(!n.done()){float x,y;if(!n.number(x)||!n.number(y))return S::invalid_svg;if(first)s.move(x,y);else s.line(x,y);first=false;}if(tag=="polygon"&&!first)k.close_path();k.draw_path(p);}
     else return S::unsupported;
     return k.status();
 }
@@ -609,8 +608,8 @@ KehmraStatus Kehmra::render_svg(const char* xml,size_t size){
     tinyxml2::XMLDocument doc(false);
     if(doc.Parse(xml,size)!=tinyxml2::XML_SUCCESS)return context_->err=S::invalid_svg;
     auto* root=doc.RootElement();if(!root||strcmp(root->Name(),"svg"))return context_->err=S::invalid_svg;
-    double v[4]={0,0,0,0};
-    if(const char* vb=root->Attribute("viewBox")){Numbers n{vb};for(double& x:v)if(!n.number(x))return context_->err=S::invalid_svg;if(!n.done())return context_->err=S::invalid_svg;}
+    float v[4]={0,0,0,0};
+    if(const char* vb=root->Attribute("viewBox")){Numbers n{vb};for(float& x:v)if(!n.number(x))return context_->err=S::invalid_svg;if(!n.done())return context_->err=S::invalid_svg;}
     else {auto w=root->Attribute("width"),h=root->Attribute("height");if(!w||!h||!length(w,v[2])||!length(h,v[3]))return context_->err=S::invalid_svg;}
     if(const char* p=root->Attribute("preserveAspectRatio"))if(strcmp(p,"xMidYMid meet")&&strcmp(p,"xMidYMid"))return context_->err=S::unsupported;
     view_box(v[0],v[1],v[2],v[3]);if(status()!=S::ok)return status();
