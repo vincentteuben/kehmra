@@ -59,7 +59,7 @@ TEST(RGBA8888, performance)
     }, 64);
     volatile KehmraStatus observed = KehmraStatus::ok;
     measure(gfx, display, "status", none, [&](uint64_t) { observed = gfx.status(); }, 256);
-    EXPECT_EQ(observed, KehmraStatus::ok);
+    EXPECT_EQ(static_cast<KehmraStatus>(observed), KehmraStatus::ok);
     measure(gfx, display, "begin_path", shape, [&](uint64_t) { gfx.begin_path(); });
     measure(gfx, display, "move_to", [&] { gfx.begin_path(); }, [&](uint64_t) { gfx.move_to(8, 8); });
     measure(gfx, display, "line_to", start_path, [&](uint64_t) { gfx.line_to(59, 49); });
@@ -81,5 +81,5 @@ TEST(RGBA8888, performance)
         const char* xml = svg[n & 1u];
         observed = gfx.render_svg(xml, std::strlen(xml));
     });
-    EXPECT_EQ(observed, KehmraStatus::ok);
+    EXPECT_EQ(static_cast<KehmraStatus>(observed), KehmraStatus::ok);
 }
